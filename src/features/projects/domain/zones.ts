@@ -81,7 +81,7 @@ export function insertInZone(blocks: readonly Block[], block: Block, indexInZone
 
 export function motivoText(motivo: Motivo, name: string): string {
   switch (motivo) {
-    case 'ya-esta': return `Ya hay una ${name} en esta pantalla`
+    case 'ya-esta': return `Ya hay ${/^\S*a(\s|$)/.test(name) ? 'una' : 'un'} ${name} en esta pantalla`
     case 'limite': return `Esta pantalla ya tiene ${LIMITS.blocks.max} bloques`
     case 'desconocido': return `«${name}» ya no está disponible`
   }

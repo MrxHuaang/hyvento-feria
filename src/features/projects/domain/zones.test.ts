@@ -65,6 +65,7 @@ describe('zones', () => {
 
   it('words each reason in Spanish', () => {
     expect(motivoText('ya-esta', 'barra de pestañas')).toBe('Ya hay una barra de pestañas en esta pantalla')
+    expect(motivoText('ya-esta', 'panel lateral')).toBe('Ya hay un panel lateral en esta pantalla')
     expect(motivoText('limite', 'x')).toBe('Esta pantalla ya tiene 40 bloques')
     expect(motivoText('desconocido', 'X')).toContain('X')
   })
