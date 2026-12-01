@@ -1,7 +1,9 @@
+import { getEnv } from '../../../shared/lib/env'
+import { getSupabase } from '../../../shared/lib/supabase'
 import type { ProjectRepository } from '../domain/repository'
 import { createMemoryProjects } from './memoryProjects'
+import { createSupabaseProjects } from './supabaseProjects'
 
-// T24 will pick the adapter by environment without changing this signature.
 export function createProjects({ userId }: { userId: () => string | null }): ProjectRepository {
-  return createMemoryProjects({ userId })
+  return getEnv().backend === 'memoria' ? createMemoryProjects({ userId }) : createSupabaseProjects(getSupabase())
 }
