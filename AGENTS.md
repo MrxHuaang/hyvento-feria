@@ -103,3 +103,13 @@ Lo verifica una sola prueba: `src/test/boundaries.test.ts`.
 - Tocar `package.json` o `package-lock.json` salvo en un commit `build(repo)` propio con el motivo escrito.
 - Aplicar la configuración local de Supabase sobre un proyecto alojado, crear recursos en la nube o hacer `push` sin que Juan lo pida.
 - Commitear secretos o `.env*` (solo `.env.example`).
+
+## Supabase local
+
+- **Configuración:** `supabase/config.jsonc` (el formato que genera `npx supabase init` de la 3.5.0; no se convierte a TOML). Plantillas de correo en `supabase/templates/`.
+- **Puertos:** API `54321`, base de datos `54322`, Mailpit `54324`.
+- **Arranque:** Docker Desktop encendido y `npm run db:start`; imprime la URL y la clave publicable (`npx supabase status -o env` las vuelve a mostrar). Cópialas a `.env.local` como `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (ver `.env.example`).
+- **Correos:** no salen a internet; se leen en http://127.0.0.1:54324 (Mailpit).
+- **Pruebas de integración** (`npm run test:int`): toman la URL y las claves de `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_SECRET_KEY`, o de `npx supabase status -o env` si no están definidas.
+- **Google en local** (desactivado por defecto): crea `supabase/.env` (ignorado por git) con `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET`, pon `"enabled": true` en `auth.external.google` de `supabase/config.jsonc` y reinicia con `npm run db:stop && npm run db:start`. No lo dejes habilitado en lo que se sube.
+- **Límites ajustados para local:** `auth.rate_limit.email_sent` en 1000 y `max_frequency` de correo en 1 s, para poder reenviar correos en las pruebas.
