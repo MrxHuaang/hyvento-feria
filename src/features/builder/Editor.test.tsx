@@ -1,41 +1,87 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { Router } from 'wouter'
+import { Route, Router, Switch } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryAuth } from '../auth/data/memoryAuth'
+import type { AuthGateway, Session } from '../auth/domain/types'
+import { AppShell } from '../auth/ui/AppShell'
+import { AuthProvider } from '../auth/ui/AuthProvider'
 import { createMemoryProjects } from '../projects/data/memoryProjects'
 import { newBlock, newProject, type Block, type Platform } from '../projects/domain/project'
+import { ProjectError, type ProjectRepository } from '../projects/domain/repository'
 import { ProjectsProvider } from '../projects/ui/ProjectsProvider'
+import { listDrafts, writeDraft } from './drafts'
 import { Editor } from './Editor'
+import { SAVE_DELAY } from './useAutosave'
 
-const repo = () => createMemoryProjects({ userId: () => 'u-ana' })
+const USER = 'u-ana'
+const ana: Session = { userId: USER, email: 'ana@prueba.co', name: 'Ana', verified: true }
+const verified = (over: Partial<AuthGateway> = {}): AuthGateway => ({ ...createMemoryAuth(), init: async () => ({ session: ana, returnError: null }), ...over })
+const repo = () => createMemoryProjects({ userId: () => USER })
 
-async function open(platform: Platform, blocks: Block[] = []) {
+// jsdom has no showModal/close on <dialog>: minimal stand-ins, test only.
+beforeAll(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false
+  }
+})
+
+// Autosave waits SAVE_DELAY: fake timers that also follow real time, so findBy* and waitFor keep working.
+let user: ReturnType<typeof userEvent.setup>
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  sessionStorage.clear()
+  localStorage.clear()
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.useRealTimers()
+})
+
+async function create(platform: Platform, blocks: Block[] = [], r: ProjectRepository = repo()) {
   const doc = newProject(platform, 'Mi Tienda')
   doc.screens[0].blocks = blocks
-  const r = repo()
-  const { id } = await r.create(doc)
-  mount(id)
-  await screen.findByRole('region', { name: 'Lienzo' })
-  return { r, id }
+  return { r, p: await r.create(doc) }
 }
 
-function mount(id: string) {
-  const loc = memoryLocation({ path: `/app/p/${id}` })
-  render(
-    <Router hook={loc.hook}>
-      <ProjectsProvider repo={repo()}>
-        <Editor id={id} />
-      </ProjectsProvider>
-    </Router>,
+async function open(platform: Platform, blocks: Block[] = []) {
+  const { r, p } = await create(platform, blocks)
+  mount(p.id, r)
+  await screen.findByRole('region', { name: 'Lienzo' })
+  return { r, id: p.id }
+}
+
+const routes = (
+  <Switch>
+    <Route path="/app/p/:id">{(params) => <Editor id={params.id} />}</Route>
+    <Route path="/app">
+      <p>Lista de proyectos</p>
+    </Route>
+  </Switch>
+)
+
+/** The editor under /app/p/:id, optionally inside AppShell, with a list page at /app. */
+function mount(id: string, r: ProjectRepository = repo(), { shell = false, gateway = verified() } = {}) {
+  const loc = memoryLocation({ path: `/app/p/${id}`, record: true })
+  const view = render(
+    <AuthProvider gateway={gateway}>
+      <Router hook={loc.hook} searchHook={loc.searchHook}>
+        <ProjectsProvider repo={r}>{shell ? <AppShell>{routes}</AppShell> : routes}</ProjectsProvider>
+      </Router>
+    </AuthProvider>,
   )
+  return { history: loc.history!, view }
 }
 
 const canvas = () => within(screen.getByRole('region', { name: 'Lienzo' }))
 const library = () => within(screen.getByRole('complementary', { name: 'Biblioteca' }))
 const card = (name: string) => library().getByRole('button', { name: new RegExp(`^${name}`) })
-
-beforeEach(() => sessionStorage.clear())
 
 describe('Editor', () => {
   it('abre un proyecto móvil con el marco de teléfono', async () => {
@@ -46,14 +92,14 @@ describe('Editor', () => {
 
   it('pulsar un componente de la biblioteca lo añade al lienzo, elegido, y lo anuncia', async () => {
     await open('movil')
-    await userEvent.click(card('Lista'))
+    await user.click(card('Lista'))
     expect(canvas().getByRole('button', { name: 'Lista' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('status')).toHaveTextContent('Se añadió «Lista»')
   })
 
   it('el buscador filtra sin tildes ni mayúsculas y conserva Personalizado', async () => {
     await open('movil')
-    await userEvent.type(library().getByRole('searchbox'), 'PESTANAS')
+    await user.type(library().getByRole('searchbox'), 'PESTANAS')
     expect(card('Barra de pestañas')).toBeInTheDocument()
     expect(library().queryByRole('button', { name: /^Lista/ })).toBeNull()
     expect(card('Personalizado')).toBeInTheDocument()
@@ -64,14 +110,14 @@ describe('Editor', () => {
     const c = card('Barra de pestañas')
     expect(c).toHaveAttribute('aria-disabled', 'true')
     expect(c).toHaveTextContent('Ya hay una barra de pestañas en esta pantalla')
-    await userEvent.click(c)
+    await user.click(c)
     expect(canvas().getAllByRole('button', { name: 'Barra de pestañas' })).toHaveLength(1)
   })
 
   it('en escritorio se añaden barra de menú y barra de herramientas y las dos se pintan', async () => {
     await open('escritorio')
-    await userEvent.click(card('Barra de menú'))
-    await userEvent.click(card('Barra de herramientas'))
+    await user.click(card('Barra de menú'))
+    await user.click(card('Barra de herramientas'))
     expect(canvas().getByRole('button', { name: 'Barra de menú' })).toBeInTheDocument()
     expect(canvas().getByRole('button', { name: 'Barra de herramientas' })).toBeInTheDocument()
     expect(document.querySelectorAll('[data-zone="superior"] [data-block-id]')).toHaveLength(2)
@@ -79,22 +125,22 @@ describe('Editor', () => {
 
   it('añadir una pantalla y volver conserva los bloques de cada una', async () => {
     await open('movil')
-    await userEvent.click(card('Lista'))
-    await userEvent.click(screen.getByRole('button', { name: 'Añadir pantalla' }))
+    await user.click(card('Lista'))
+    await user.click(screen.getByRole('button', { name: 'Añadir pantalla' }))
     expect(screen.getByRole('tab', { name: 'Pantalla 2' })).toHaveAttribute('aria-selected', 'true')
-    await userEvent.click(card('Barra superior'))
+    await user.click(card('Barra superior'))
     expect(canvas().queryByRole('button', { name: 'Lista' })).toBeNull()
-    await userEvent.click(screen.getByRole('tab', { name: 'Inicio' }))
+    await user.click(screen.getByRole('tab', { name: 'Inicio' }))
     expect(canvas().getByRole('button', { name: 'Lista' })).toBeInTheDocument()
     expect(canvas().queryByRole('button', { name: 'Barra superior' })).toBeNull()
-    await userEvent.click(screen.getByRole('tab', { name: 'Pantalla 2' }))
+    await user.click(screen.getByRole('tab', { name: 'Pantalla 2' }))
     expect(canvas().getByRole('button', { name: 'Barra superior' })).toBeInTheDocument()
   })
 
-  it('un campo con una opción desconocida se abre con su valor predeterminado', async () => {
+  it('un campo con una opción desconocida se abre con su valor predeterminado y se guarda así', async () => {
     const { r, id } = await open('web', [newBlock('web.hero', { titulo: 'Hola', disposicion: 'rara' })])
-    expect(screen.getByText('Sin guardar')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    expect(await screen.findByText('Guardando…')).toBeInTheDocument()
+    await wait(SAVE_DELAY)
     expect(await screen.findByText('Guardado')).toBeInTheDocument()
     const props = (await r.get(id)).doc.screens[0].blocks[0].props
     expect(props).toMatchObject({ titulo: 'Hola', disposicion: 'dividida' })
@@ -115,11 +161,11 @@ describe('Editor', () => {
 
   it('añade bajo el bloque elegido dentro de su zona', async () => {
     await open('web')
-    await userEvent.click(card('Portada'))
-    await userEvent.click(card('Portada'))
+    await user.click(card('Portada'))
+    await user.click(card('Portada'))
     const [first] = canvas().getAllByRole('button', { name: 'Portada' })
-    await userEvent.click(first)
-    await userEvent.click(card('Personalizado'))
+    await user.click(first)
+    await user.click(card('Personalizado'))
     expect(canvas().getAllByRole('button', { name: /^(Portada|Personalizado)$/ }).map((b) => b.getAttribute('aria-label'))).toEqual([
       'Portada',
       'Personalizado',
@@ -130,14 +176,251 @@ describe('Editor', () => {
   it('renombra el proyecto en línea y guarda con la base conocida dos veces seguidas', async () => {
     const { r, id } = await open('movil')
     const name = screen.getByRole('textbox', { name: 'Nombre del proyecto' })
-    await userEvent.clear(name)
-    await userEvent.type(name, 'Agenda{Enter}')
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await user.clear(name)
+    await user.type(name, 'Agenda{Enter}')
+    await wait(SAVE_DELAY)
     await screen.findByText('Guardado')
-    await userEvent.click(card('Lista'))
-    await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
+    await user.click(card('Lista'))
+    await wait(SAVE_DELAY)
     await waitFor(async () => expect((await r.get(id)).doc.screens[0].blocks).toHaveLength(1))
     expect((await r.get(id)).doc.name).toBe('Agenda')
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+  })
+})
+
+// ---- Autosave, conflicts, drafts and leaving (plan.md §9.4, §16.3) ------------------------------------
+
+/** Saves fail with 'red' while `state.fail`. */
+function flaky(r: ProjectRepository = repo()) {
+  const state = { fail: true }
+  const wrapped: ProjectRepository = { ...r, save: (id, doc, base) => (state.fail ? Promise.reject(new ProjectError('red')) : r.save(id, doc, base)) }
+  return { state, repo: wrapped }
+}
+
+/** localStorage.setItem throws (storage blocked); sessionStorage, used by the memory repository, still works. */
+function blockLocalStorage() {
+  const setItem = Storage.prototype.setItem
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+    if (this === localStorage) throw new DOMException('Bloqueado', 'SecurityError')
+    setItem.call(this, k, v)
+  })
+}
+
+const blocksOf = async (r: ProjectRepository, id: string) => (await r.get(id)).doc.screens[0].blocks.map((b) => b.type)
+const dialog = (name: string) => screen.findByRole('heading', { name })
+const addFrom = (v: ReturnType<typeof within>, name: string) =>
+  user.click(within(v.getByRole('complementary', { name: 'Biblioteca' })).getByRole('button', { name: new RegExp(`^${name}`) }))
+
+describe('Editor · guardado automático', () => {
+  it('tras editar muestra «Guardando…» y luego «Guardado»', async () => {
+    const { r, id } = await open('movil')
     expect(screen.getByText('Guardado')).toBeInTheDocument()
+    await user.click(card('Lista'))
+    expect(screen.getByText('Guardando…')).toBeInTheDocument()
+    await wait(SAVE_DELAY)
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    expect(await blocksOf(r, id)).toEqual(['movil.lista'])
+  })
+
+  it('con el repositorio fallando muestra «Sin guardar · Reintentar» y el reintento guarda', async () => {
+    const { r, p } = await create('movil')
+    const f = flaky(r)
+    mount(p.id, f.repo)
+    await screen.findByRole('region', { name: 'Lienzo' })
+    await user.click(card('Lista'))
+    await wait(SAVE_DELAY)
+    expect(await screen.findByText('Sin guardar ·')).toBeInTheDocument()
+    f.state.fail = false
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    expect(await blocksOf(r, p.id)).toEqual(['movil.lista'])
+  })
+
+  it('ofrece recuperar un borrador de la misma base; al aceptar el lienzo lo muestra y se guarda', async () => {
+    const { r, p } = await create('movil')
+    const doc = { ...p.doc, screens: [{ ...p.doc.screens[0], blocks: [newBlock('movil.lista', {})] }] }
+    writeDraft(USER, p.id, 'otra', { doc, baseUpdatedAt: p.updatedAt })
+    mount(p.id, r)
+    await dialog('Recuperar cambios sin guardar')
+    expect(canvas().queryByRole('button', { name: 'Lista' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Recuperar' }))
+    expect(canvas().getByRole('button', { name: 'Lista' })).toBeInTheDocument()
+    await wait(SAVE_DELAY)
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    expect(await blocksOf(r, p.id)).toEqual(['movil.lista'])
+    expect(listDrafts(USER, p.id)).toEqual([])
+  })
+
+  it('descartar el borrador lo borra y deja el proyecto como estaba', async () => {
+    const { r, p } = await create('movil')
+    writeDraft(USER, p.id, 'otra', { doc: { ...p.doc, name: 'Borrador' }, baseUpdatedAt: p.updatedAt })
+    mount(p.id, r)
+    await dialog('Recuperar cambios sin guardar')
+    await user.click(screen.getByRole('button', { name: 'Descartar' }))
+    expect(listDrafts(USER, p.id)).toEqual([])
+    expect(screen.getByRole('textbox', { name: 'Nombre del proyecto' })).toHaveValue('Mi Tienda')
+    await wait(SAVE_DELAY * 2)
+    expect((await r.get(p.id)).updatedAt).toBe(p.updatedAt)
+  })
+
+  it('con un borrador de otra base pide decidir y no guarda nada hasta entonces', async () => {
+    const { r, p } = await create('movil')
+    writeDraft(USER, p.id, 'otra', { doc: { ...p.doc, name: 'Mía' }, baseUpdatedAt: 'una-version-anterior' })
+    mount(p.id, r)
+    await dialog('Hay una versión guardada más reciente')
+    await wait(SAVE_DELAY * 3)
+    expect((await r.get(p.id)).updatedAt).toBe(p.updatedAt)
+    await user.click(screen.getByRole('button', { name: 'Sobrescribir con mi versión' }))
+    await wait(SAVE_DELAY)
+    await waitFor(async () => expect((await r.get(p.id)).doc.name).toBe('Mía'))
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+  })
+
+  describe('dos editores sobre el mismo proyecto', () => {
+    async function race() {
+      const { r, p } = await create('movil')
+      const a = within(mount(p.id, r).view.container)
+      const b = within(mount(p.id, r).view.container)
+      await a.findByRole('region', { name: 'Lienzo' })
+      await b.findByRole('region', { name: 'Lienzo' })
+      await addFrom(a, 'Lista')
+      await wait(SAVE_DELAY)
+      await waitFor(() => expect(a.getByText('Guardado')).toBeInTheDocument())
+      await addFrom(b, 'Barra superior')
+      await wait(SAVE_DELAY)
+      await b.findByRole('heading', { name: 'Hay una versión guardada más reciente' })
+      return { r, p, b }
+    }
+
+    it('el segundo en guardar ve el conflicto, su borrador sigue y «Sobrescribir con mi versión» guarda', async () => {
+      const { r, p, b } = await race()
+      expect(await blocksOf(r, p.id)).toEqual(['movil.lista'])
+      const drafts = listDrafts(USER, p.id)
+      expect(drafts).toHaveLength(1)
+      expect(drafts[0].doc.screens[0].blocks.map((x) => x.type)).toEqual(['movil.barra-superior'])
+      await user.click(b.getByRole('button', { name: 'Sobrescribir con mi versión' }))
+      await waitFor(() => expect(b.getByText('Guardado')).toBeInTheDocument())
+      expect(await blocksOf(r, p.id)).toEqual(['movil.barra-superior'])
+      expect(listDrafts(USER, p.id)).toEqual([])
+    })
+
+    it('«Quedarme con la versión guardada» carga la del otro y borra el borrador', async () => {
+      const { p, b } = await race()
+      await user.click(b.getByRole('button', { name: 'Quedarme con la versión guardada' }))
+      const lienzo = within(b.getByRole('region', { name: 'Lienzo' }))
+      await waitFor(() => expect(lienzo.getByRole('button', { name: 'Lista' })).toBeInTheDocument())
+      expect(lienzo.queryByRole('button', { name: 'Barra superior' })).toBeNull()
+      expect(b.getByText('Guardado')).toBeInTheDocument()
+      expect(listDrafts(USER, p.id)).toEqual([])
+    })
+  })
+
+  describe('salir', () => {
+    it('«Mis proyectos» con cambios pendientes guarda antes de navegar', async () => {
+      const { r, p } = await create('movil')
+      const { history } = mount(p.id, r, { shell: true })
+      await screen.findByRole('region', { name: 'Lienzo' })
+      await user.click(card('Lista'))
+      await user.click(screen.getByRole('link', { name: 'Mis proyectos' }))
+      await screen.findByText('Lista de proyectos')
+      expect(history.at(-1)).toBe('/app')
+      expect(await blocksOf(r, p.id)).toEqual(['movil.lista'])
+    })
+
+    it('si el guardado falla no navega y ofrece reintentar o salir con el borrador', async () => {
+      const { r, p } = await create('movil')
+      const f = flaky(r)
+      const { history } = mount(p.id, f.repo, { shell: true })
+      await screen.findByRole('region', { name: 'Lienzo' })
+      await user.click(card('Lista'))
+      await user.click(screen.getByRole('link', { name: 'Mis proyectos' }))
+      await dialog('No pudimos guardar tus cambios')
+      expect(history).toEqual([`/app/p/${p.id}`])
+      f.state.fail = false
+      await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Reintentar' }))
+      await screen.findByText('Lista de proyectos')
+      expect(await blocksOf(r, p.id)).toEqual(['movil.lista'])
+    })
+
+    it('«Salir» cierra la sesión solo después de guardar', async () => {
+      const log: string[] = []
+      const { r, p } = await create('movil')
+      const logged: ProjectRepository = {
+        ...r,
+        save: async (...a) => {
+          const u = await r.save(...a)
+          log.push('guardado')
+          return u
+        },
+      }
+      const gateway = verified()
+      const signOut = gateway.signOut
+      gateway.signOut = async () => {
+        log.push('salida')
+        await signOut()
+      }
+      const { history } = mount(p.id, logged, { shell: true, gateway })
+      await screen.findByRole('region', { name: 'Lienzo' })
+      await user.click(card('Lista'))
+      await user.click(screen.getByRole('button', { name: 'Salir' }))
+      await waitFor(() => expect(history.at(-1)).toBe('/acceso'))
+      expect(log).toEqual(['guardado', 'salida'])
+    })
+
+    it('«Salir» con el guardado fallando espera la decisión y conserva el borrador', async () => {
+      const { r, p } = await create('movil')
+      const { history } = mount(p.id, flaky(r).repo, { shell: true })
+      await screen.findByRole('region', { name: 'Lienzo' })
+      await user.click(card('Lista'))
+      await user.click(screen.getByRole('button', { name: 'Salir' }))
+      await dialog('No pudimos guardar tus cambios')
+      expect(history.at(-1)).toBe(`/app/p/${p.id}`)
+      await user.click(screen.getByRole('button', { name: 'Salir y conservar el borrador en este equipo' }))
+      await waitFor(() => expect(history.at(-1)).toBe('/acceso'))
+      expect(listDrafts(USER, p.id)).toHaveLength(1)
+    })
+  })
+
+  describe('Atrás del navegador', () => {
+    // The browser's own history (wouter's default location), as Atrás really works.
+    function mountInBrowser(id: string, r: ProjectRepository) {
+      history.replaceState(null, '', '/app')
+      history.pushState(null, '', `/app/p/${id}`)
+      render(
+        <AuthProvider gateway={verified()}>
+          <ProjectsProvider repo={r}>{routes}</ProjectsProvider>
+        </AuthProvider>,
+      )
+    }
+    afterEach(() => history.replaceState(null, '', '/'))
+
+    it('sin respaldo local y con cambios sin guardar, Atrás deja la URL del editor y abre el diálogo', async () => {
+      blockLocalStorage()
+      const { r, p } = await create('movil')
+      mountInBrowser(p.id, r)
+      await screen.findByRole('region', { name: 'Lienzo' })
+      await user.click(card('Lista'))
+      expect(screen.getByText('Sin respaldo local')).toBeInTheDocument()
+      history.back()
+      await dialog('No pudimos guardar tus cambios')
+      expect(location.pathname).toBe(`/app/p/${p.id}`)
+      expect(screen.queryByText('Lista de proyectos')).toBeNull()
+      await user.click(screen.getByRole('button', { name: 'Salir y perder los cambios' }))
+      expect(await screen.findByText('Lista de proyectos')).toBeInTheDocument()
+      expect(location.pathname).toBe('/app')
+    })
+
+    it('con respaldo local Atrás sale y al volver al proyecto se ofrece recuperar', async () => {
+      const { r, p } = await create('movil')
+      mountInBrowser(p.id, flaky(r).repo)
+      await screen.findByRole('region', { name: 'Lienzo' })
+      await user.click(card('Lista'))
+      history.back()
+      expect(await screen.findByText('Lista de proyectos')).toBeInTheDocument()
+      history.pushState(null, '', `/app/p/${p.id}`)
+      await dialog('Recuperar cambios sin guardar')
+      await user.click(screen.getByRole('button', { name: 'Recuperar' }))
+      expect(canvas().getByRole('button', { name: 'Lista' })).toBeInTheDocument()
+    })
   })
 })

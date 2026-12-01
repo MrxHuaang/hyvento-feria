@@ -3,10 +3,15 @@ import userEvent from '@testing-library/user-event'
 import { Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 import { beforeEach, describe, expect, it } from 'vitest'
+import { createMemoryAuth } from '../auth/data/memoryAuth'
+import { AuthProvider } from '../auth/ui/AuthProvider'
 import { createMemoryProjects } from '../projects/data/memoryProjects'
 import { newBlock, newProject, type Block, type Platform } from '../projects/domain/project'
 import { ProjectsProvider } from '../projects/ui/ProjectsProvider'
 import { Editor } from './Editor'
+
+const session = { userId: 'u-ana', email: 'ana@prueba.co', name: 'Ana', verified: true }
+const gateway = () => ({ ...createMemoryAuth(), init: async () => ({ session, returnError: null }) })
 
 async function open(platform: Platform, blocks: Block[]) {
   const doc = newProject(platform, 'Mi Tienda')
@@ -15,9 +20,11 @@ async function open(platform: Platform, blocks: Block[]) {
   const { id } = await repo.create(doc)
   render(
     <Router hook={memoryLocation({ path: `/app/p/${id}` }).hook}>
-      <ProjectsProvider repo={repo}>
+      <AuthProvider gateway={gateway()}>
+        <ProjectsProvider repo={repo}>
         <Editor id={id} />
       </ProjectsProvider>
+      </AuthProvider>
     </Router>,
   )
   await screen.findByRole('region', { name: 'Lienzo' })
