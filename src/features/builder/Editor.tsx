@@ -19,6 +19,7 @@ import { SaveDialogs } from './SaveDialogs'
 import { SaveStatus } from './SaveStatus'
 import { ScreenTabs } from './ScreenTabs'
 import { StylePanel } from './StylePanel'
+import { Summary } from './Summary'
 import { useAutosave } from './useAutosave'
 
 // 3.6875rem is AppShell's sticky header: the editor fills the rest of the viewport without page scroll.
@@ -172,6 +173,12 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
 
   const selected = screen.blocks.find((b) => b.id === selectedId)
 
+  // Summary: opening it forces a save, so Hyvento always gets a reference to the latest saved version.
+  const [summary, setSummary] = useState(false)
+  const openWhatsapp = () => {
+    repo.markWhatsapp(project.id).catch(() => {}) // a missed mark never blocks the visitor
+  }
+
   // Right panel: choosing a block on the canvas opens «Bloque».
   const [tab, setTab] = useState<PanelTab>('bloque')
   const tabs = useRef<HTMLDivElement>(null)
@@ -200,10 +207,23 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
         <span className="label shrink-0 border border-line px-2 py-1 text-mute">{PLATFORM[doc.platform]}</span>
         <span className="flex-1" />
         <SaveStatus status={autosave.status} sinRespaldo={autosave.sinRespaldo} onRetry={autosave.retry} />
-        <button type="button" disabled title="Disponible muy pronto" className="label flex shrink-0 cursor-not-allowed items-center gap-2 border border-dashed border-line px-3 py-2 text-mute/70">
+        <button
+          type="button"
+          onClick={() => setSummary(true)}
+          className="label flex shrink-0 items-center gap-2 border border-bone bg-bone px-3 py-2 text-coal transition-colors hover:bg-transparent hover:text-bone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7bff]"
+        >
           <Receipt size={14} aria-hidden="true" />
           Ver resumen
         </button>
+        <Summary
+          open={summary}
+          onClose={() => setSummary(false)}
+          project={{ id: project.id, doc }}
+          status={autosave.status}
+          onOpen={() => void autosave.flush()}
+          onRetry={autosave.retry}
+          onWhatsapp={openWhatsapp}
+        />
       </header>
 
       <aside aria-label="Biblioteca" className="min-h-0 border-line lg:border-r">

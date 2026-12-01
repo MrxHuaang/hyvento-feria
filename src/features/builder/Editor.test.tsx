@@ -424,3 +424,17 @@ describe('Editor · guardado automático', () => {
     })
   })
 })
+
+describe('Editor · resumen', () => {
+  it('guarda al abrir el resumen, enlaza a WhatsApp con la referencia y marca el proyecto', async () => {
+    const { r, id } = await open('movil')
+    await user.click(card('Lista'))
+    await user.click(screen.getByRole('button', { name: 'Ver resumen' }))
+    const link = await screen.findByRole('link', { name: /Abrir en WhatsApp/ })
+    const text = decodeURIComponent(new URL(link.getAttribute('href')!).searchParams.get('text')!)
+    expect(text.split('\n')[0]).toContain(id)
+    expect((await r.get(id)).doc.screens[0].blocks).toHaveLength(1)
+    await user.click(link)
+    await waitFor(async () => expect((await r.list())[0].whatsappAt).not.toBeNull())
+  })
+})
