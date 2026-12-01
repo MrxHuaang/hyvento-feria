@@ -2,7 +2,7 @@
 // project, the workbench keeps the document in a reducer over reduce() and lays out top bar, library,
 // screen tabs + canvas and the right panel. Desktop layout only; the phone layout arrives with T41.
 import { ArrowClockwise, FloppyDisk, Receipt } from '@phosphor-icons/react'
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react'
 import { Link } from 'wouter'
 import { REGISTRY, lookup } from '../catalog/registry'
 import type { Platform, Project, ProjectDoc, Screen } from '../projects/domain/project'
@@ -11,8 +11,11 @@ import { ProjectError, messageForProject } from '../projects/domain/repository'
 import { layout, motivoText, zoneOf } from '../projects/domain/zones'
 import { useProjects } from '../projects/ui/ProjectsProvider'
 import { Canvas, blockAction, type BlockAction } from './Canvas'
+import { Inspector } from './Inspector'
+import { Layers } from './Layers'
 import { Library } from './Library'
 import { ScreenTabs } from './ScreenTabs'
+import { StylePanel } from './StylePanel'
 
 // 3.6875rem is AppShell's sticky header: the editor fills the rest of the viewport without page scroll.
 const PLATFORM: Record<Platform, string> = { web: 'Web', escritorio: 'Escritorio', movil: 'Móvil' }
@@ -122,6 +125,9 @@ function editorReducer(s: EditorState, e: EditorEvent): EditorState {
 
 // ---- Workbench: the desktop composition ---------------------------------------------------------------
 
+type PanelTab = 'bloque' | 'estilo' | 'capas'
+const PANEL_TABS: readonly (readonly [PanelTab, string])[] = [['bloque', 'Bloque'], ['estilo', 'Estilo'], ['capas', 'Capas']]
+
 type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'error'; message: string }
 
 function Workbench({ project, initial }: { project: Project; initial: ProjectDoc }) {
@@ -162,7 +168,23 @@ function Workbench({ project, initial }: { project: Project; initial: ProjectDoc
   }
 
   const selected = screen.blocks.find((b) => b.id === selectedId)
-  const hidden = screen.blocks.filter((b) => b.hidden)
+
+  // Right panel: choosing a block on the canvas opens «Bloque».
+  const [tab, setTab] = useState<PanelTab>('bloque')
+  const tabs = useRef<HTMLDivElement>(null)
+  const pick = (id: string | null) => {
+    dispatch({ type: 'select', id })
+    if (id) setTab('bloque')
+  }
+  const onTabKey = (e: KeyboardEvent) => {
+    const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!step) return
+    e.preventDefault()
+    const at = PANEL_TABS.findIndex(([id]) => id === tab)
+    const next = PANEL_TABS[(at + step + PANEL_TABS.length) % PANEL_TABS.length][0]
+    setTab(next)
+    tabs.current?.querySelector<HTMLElement>(`#panel-tab-${next}`)?.focus()
+  }
 
   return (
     <main
@@ -207,39 +229,47 @@ function Workbench({ project, initial }: { project: Project; initial: ProjectDoc
           onRemove={(id) => edit({ type: 'removeScreen', id })}
         />
         <section aria-label="Lienzo" className="min-h-[28rem] flex-1 bg-[radial-gradient(rgb(244_235_217/0.07)_1px,transparent_1px)] [background-size:18px_18px] p-6 lg:min-h-0">
-          <Canvas doc={doc} screen={screen} selectedId={selectedId} onSelect={(id) => dispatch({ type: 'select', id })} onAction={act} />
+          <Canvas doc={doc} screen={screen} selectedId={selectedId} onSelect={pick} onAction={act} />
         </section>
         <p role="status" aria-live="polite" className="label min-h-8 shrink-0 truncate border-t border-line px-4 py-2 text-mute">
           {state.note}
         </p>
       </div>
 
-      {/* Right panel: Bloque · Estilo · Capas arrive with T27 */}
-      <aside aria-label="Panel del bloque" className="min-h-0 overflow-y-auto border-line p-4 lg:border-l">
-        <h2 className="label text-mute">Bloque</h2>
-        {selected ? (
-          <div className="mt-4">
-            <p className="display-narrow text-3xl">{nameOf(selected.type)}</p>
-            <p className="mt-2 text-[13px] text-mute">{REGISTRY.get(selected.type)?.hint}</p>
-          </div>
-        ) : (
-          <p className="mt-4 text-[13px] leading-relaxed text-mute">Elige un bloque en el lienzo para ver sus opciones.</p>
-        )}
-        {hidden.length > 0 && (
-          <div className="mt-8">
-            <h3 className="label text-mute">Ocultos en esta pantalla</h3>
-            <ul className="mt-2 grid gap-1">
-              {hidden.map((b) => (
-                <li key={b.id} className="flex items-center justify-between gap-2 border border-line px-2.5 py-1.5 text-[13px]">
-                  <span className="truncate">{nameOf(b.type)}</span>
-                  <button type="button" onClick={() => edit({ type: 'toggleHidden', screenId: screen.id, id: b.id })} className="label shrink-0 text-mute hover:text-bone">
-                    Mostrar
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+      <aside aria-label="Panel del bloque" className="flex min-h-0 flex-col border-line lg:border-l">
+        <div ref={tabs} role="tablist" aria-label="Panel" className="flex shrink-0 border-b border-line">
+          {PANEL_TABS.map(([id, label]) => (
+            <button
+              key={id}
+              id={`panel-tab-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls="panel-body"
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => setTab(id)}
+              onKeyDown={onTabKey}
+              className="label min-h-10 flex-1 border-b-2 border-transparent text-mute transition-colors hover:text-bone focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2f7bff] aria-selected:border-[#2f7bff] aria-selected:text-bone"
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div id="panel-body" role="tabpanel" aria-labelledby={`panel-tab-${tab}`} className="min-h-0 flex-1 overflow-y-auto p-4">
+          {tab === 'bloque' && (
+            <Inspector block={selected} screen={screen} onProp={(id, key, value) => edit({ type: 'setProp', screenId: screen.id, id, key, value })} onAction={act} />
+          )}
+          {tab === 'estilo' && (
+            <StylePanel
+              doc={doc}
+              onName={(name) => edit({ type: 'rename', name })}
+              onPalette={(palette) => edit({ type: 'setPalette', palette })}
+              onFont={(font) => edit({ type: 'setFont', font })}
+              onRadius={(radius) => edit({ type: 'setRadius', radius })}
+            />
+          )}
+          {tab === 'capas' && <Layers screen={screen} selectedId={selectedId} onSelect={(id) => dispatch({ type: 'select', id })} onAction={act} />}
+        </div>
       </aside>
     </main>
   )
