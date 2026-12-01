@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { reducedMotion, touchDevice } from '../lib/scroll'
+import { reducedMotion, touchDevice } from '../shared/lib/motion'
 
 /* Woodcut drawing kit. Everything here is generated geometry pushed through one
    SVG "ink" filter that roughens the edges and re-seeds a few times a second,

@@ -472,27 +472,4 @@ export const pts = (n: number) => `€$ ${Math.round(n / 10000)}`
 
 export const cop = (n: number) => '$' + Math.round(n).toLocaleString('es-CO')
 
-const luminance = (hex: string) => {
-  const h = hex.replace('#', '')
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
-  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-}
-
-/** WCAG contrast ratio between two hex colours. */
-export const contrast = (a: string, b: string) => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
-}
-
-/** The brand colour when it can be read as text on `surface`, otherwise the fallback. */
-export const readable = (brand: string, surface: string, fallback: string) => (contrast(brand, surface) >= 3 ? brand : fallback)
-
-/** Dark or cream text, whichever reads better on the given hex colour. */
-export function onColor(hex: string) {
-  const h = hex.replace('#', '')
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255)
-  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
-  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
-  return L > 0.36 ? '#16110b' : '#fbf6ea'
-}
+export { contrast, onColor, readable } from '../shared/lib/color'

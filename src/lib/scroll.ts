@@ -1,15 +1,13 @@
 import Lenis from 'lenis'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
+import { reducedMotion, touchDevice } from '../shared/lib/motion'
 
 gsap.registerPlugin(ScrollTrigger)
 
 if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
 
-export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-
-/** Phones and tablets: native touch scrolling, lighter effects. */
-export const touchDevice = window.matchMedia('(hover: none) and (pointer: coarse)').matches
+export { reducedMotion, touchDevice }
 
 // iOS shows and hides its address bar while scrolling; refreshing every time makes pinned sections jump
 ScrollTrigger.config({ ignoreMobileResize: true })
