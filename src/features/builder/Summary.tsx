@@ -57,7 +57,6 @@ export function Summary({ open, onClose, project, status, onOpen, onRetry, onWha
     <dialog
       ref={ref}
       aria-label="Cotización"
-      data-lenis-prevent
       // Escape: let the parent close it so `open` stays the single source of truth.
       onCancel={(e) => {
         e.preventDefault()

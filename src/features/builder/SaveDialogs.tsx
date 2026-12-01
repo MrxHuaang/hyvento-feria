@@ -10,7 +10,7 @@ import { listDrafts, recoverable, removeDraft, type Draft } from './drafts'
 import type { useAutosave } from './useAutosave'
 
 type Autosave = ReturnType<typeof useAutosave>
-type Choice = { label: string; onClick: () => void; solid?: boolean }
+type Choice = { label: string; onClick: () => void; solid?: boolean; focus?: boolean }
 
 function Decision({ open, title, text, choices, busy = false, onCancel }: { open: boolean; title: string; text: ReactNode; choices: Choice[]; busy?: boolean; onCancel?: () => void }) {
   const id = useId()
@@ -20,7 +20,7 @@ function Decision({ open, title, text, choices, busy = false, onCancel }: { open
       <p className="mt-4 text-mute">{text}</p>
       <div className="mt-6 flex flex-wrap justify-end gap-3">
         {choices.map((c) => (
-          <button key={c.label} type="button" className={`btn ${c.solid ? 'btn-solid' : ''}`} disabled={busy} onClick={c.onClick}>
+          <button key={c.label} type="button" className={`btn ${c.solid ? 'btn-solid' : ''}`} disabled={busy} onClick={c.onClick} autoFocus={c.focus}>
             {c.label}
           </button>
         ))}
@@ -100,7 +100,7 @@ export function SaveDialogs({ userId, project, autosave, onReady, onLoad }: Prop
           text="En este equipo quedaron cambios de este proyecto que no alcanzaron a guardarse."
           choices={[
             { label: 'Descartar', onClick: () => decide(false) },
-            { label: 'Recuperar', onClick: () => decide(true), solid: true },
+            { label: 'Recuperar', onClick: () => decide(true), solid: true, focus: true },
           ]}
         />
       ) : (
