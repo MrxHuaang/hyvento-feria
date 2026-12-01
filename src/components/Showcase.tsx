@@ -1,53 +1,36 @@
-import { useEffect, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
 import { ArrowRight } from '@phosphor-icons/react'
-import { MiniSite } from './MiniSite'
-import { defaults } from './Blocks'
-import { Scratches, Woodcut, inkStill, type ObjectName } from './Art'
-import { GENERIC_IDS, getBusiness, templateBlocks, type BusinessId, type GenericId, type ModuleId, type SectionId, type StudioState } from '../lib/config'
+import { Woodcut, inkStill, type ObjectName } from './Art'
 import { lenis, reducedMotion } from '../lib/scroll'
 
 gsap.registerPlugin(ScrollTrigger)
 
 /**
- * Pieces that paint real controls are left out by type, not by luck: the bookings module
- * and the FAQ block render <button>, and so does the café template. The showcase must hold
- * nothing a visitor can operate, in any state of the rotation.
+ * The showcase paints the catalog's own pieces, which are mock-ups: none of them holds a real
+ * control (plan.md §4.5), so nothing a visitor can operate ever lands in the DOM. The view and
+ * the sample projects load on demand, so they stay out of the landing's first chunk.
  */
-type ShowBusiness = Exclude<BusinessId, 'cafeteria'>
-type ShowBlock = Exclude<SectionId | GenericId, 'reservas' | 'faq'>
-
-const isGeneric = (t: ShowBlock): t is Exclude<GenericId, 'faq'> => (GENERIC_IDS as string[]).includes(t)
-
-function sample(business: ShowBusiness, extra: ShowBlock[], modules: ModuleId[], radius: StudioState['radius'], logoPreset: number): StudioState {
-  const b = getBusiness(business)
+const Scene = lazy(async () => {
+  const [{ ScreenView }, { SAMPLE_PROJECTS }] = await Promise.all([import('../features/builder/ScreenView'), import('../features/builder/samples')])
   return {
-    business,
-    name: '',
-    tagline: '',
-    brand: b.brand,
-    mode: b.mode,
-    font: b.font,
-    radius,
-    align: 'izquierda',
-    photo: 0,
-    filter: 'natural',
-    scale: 1,
-    logoPreset,
-    logo: null,
-    modules,
-    blocks: [...templateBlocks(business), ...extra.map((type) => ({ uid: type, type, props: isGeneric(type) ? defaults(type, b, b.defaultName) : undefined }))],
+    default: function Scene({ index }: { index: number }) {
+      const doc = SAMPLE_PROJECTS[index % SAMPLE_PROJECTS.length]
+      return <ScreenView doc={doc} screen={doc.screens[0]} />
+    },
   }
-}
+})
 
-/** The pages the showcase builds, one after another. */
-export const SAMPLES: StudioState[] = [
-  sample('restaurante', ['catalogo', 'resenas', 'ubicacion'], ['whatsapp', 'promo'], 'recto', 0),
-  sample('barberia', ['galeria', 'cifras', 'pagos'], ['ia'], 'recto', 3),
-  sample('gimnasio', ['puntos', 'cinta', 'domicilios'], ['whatsapp', 'idiomas'], 'suave', 5),
-  sample('pasteleria', ['catalogo', 'equipo', 'boletin'], ['promo'], 'pildora', 6),
+/** Platform names, in the order of the sample projects. Kept here so the legend needs no deferred code. */
+export const PLATFORM_LABELS = ['Web', 'Escritorio', 'Móvil'] as const
+
+/** Stage box of each platform: the phone is narrow, the browser and the window fill the stage. */
+const BOX = [
+  'w-full h-[min(400px,105vw)] lg:w-full',
+  'w-full h-[min(400px,105vw)] lg:w-full',
+  'mx-auto h-[min(540px,140vw)] w-[min(262px,68vw)] lg:w-[262px]',
 ]
 
 export const ROTATE_MS = 6000
@@ -58,31 +41,22 @@ const STEPS: [ObjectName, string][] = [
   ['campana', 'Envía tu idea a Hyvento'],
 ]
 
-const IDLE = { id: '', label: '', n: 0 }
-
 /**
- * Public showcase of the builder. It only shows: the frames build sample pages on their own,
- * and the one way in is the link to /app. Building needs a verified account.
+ * Public showcase of the builder. It only shows: the frames rotate through sample projects on
+ * their own, and the one way in is the link to /app. Building needs a verified account.
  */
 export function Showcase() {
   const root = useRef<HTMLElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const [n, setN] = useState(0)
-  const [seen, setSeen] = useState(false)
   const [visible, setVisible] = useState(false)
-  const [log, setLog] = useState('')
   const still = reducedMotion()
 
-  const index = n % SAMPLES.length
-  const state = SAMPLES[index]
-  const b = getBusiness(state.business)
-  // 0 keeps the wireframes until the stage is first on screen; every turn replays the build
-  const buildKey = seen ? n + 1 : 0
+  const index = n % PLATFORM_LABELS.length
 
   useEffect(() => {
     const io = new IntersectionObserver(([e]) => {
       setVisible(e.isIntersecting)
-      if (e.isIntersecting) setSeen(true)
     }, { threshold: 0.2 })
     io.observe(stage.current!)
     return () => io.disconnect()
@@ -121,7 +95,7 @@ export function Showcase() {
       if (still) return
       const scrollTrigger = { trigger: root.current, start: 'top 55%' }
       gsap.from('.sc-in', { y: 40, autoAlpha: 0, duration: 1, ease: 'expo.out', stagger: 0.08, scrollTrigger })
-      gsap.from('.frame-in', { y: 90, autoAlpha: 0, duration: 1.3, ease: 'expo.out', stagger: 0.15, scrollTrigger })
+      gsap.from('.frame-in', { y: 90, autoAlpha: 0, duration: 1.3, ease: 'expo.out', scrollTrigger })
       gsap.from('.sc-step', { clipPath: 'inset(0 100% 0 0)', duration: 1.1, ease: 'expo.inOut', stagger: 0.14, scrollTrigger: { trigger: '.sc-steps', start: 'top 85%' } })
     },
     { scope: root },
@@ -140,45 +114,19 @@ export function Showcase() {
 
       {/* ------------------------------------------------ Stage: shows only, nothing inside can be reached */}
       <div className="relative mt-12 bg-coal-2 px-5 pt-4 pb-8 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:mt-0 lg:flex lg:flex-col lg:px-8 lg:pt-[84px]">
-        <p className="sr-only">Demostración animada: una página de muestra se arma sola, bloque por bloque, dentro de un navegador y de un teléfono, y cada pocos segundos cambia por otra.</p>
-        <div ref={stage} inert aria-hidden="true" data-sample={index} className="flex flex-col lg:min-h-0 lg:flex-1">
-          <p key={log} className="label flex min-w-0 items-center gap-2.5 pb-3 text-mute [animation:rise_0.5s_var(--ease-out-expo)]">
-            <span className="h-1.5 w-1.5 shrink-0 bg-[#2f7bff] [animation:blink_1.2s_ease-in-out_infinite]" />
-            <span className="truncate">
-              {b.label} · {log ? `Montando ${log.toLowerCase()}` : 'Página lista'}
+        <p className="sr-only">Demostración animada: un proyecto de muestra de cada plataforma, web, de escritorio y móvil, se muestra dentro de su marco y cada pocos segundos cambia por otro.</p>
+        <p className="label flex items-center gap-4 pb-3 text-mute">
+          {PLATFORM_LABELS.map((name, i) => (
+            <span key={name} className={i === index ? 'text-bone' : ''}>
+              {name}
             </span>
-          </p>
-
-          <div className="relative mx-auto h-[min(540px,140vw)] w-[min(262px,68vw)] lg:mx-0 lg:h-auto lg:min-h-[440px] lg:w-auto lg:flex-1">
-            {/* Browser frame, laptop and up */}
-            <div className="absolute inset-y-0 left-0 hidden w-[calc(100%-120px)] flex-col lg:flex">
-              <Scratches className="frame-in h-4 w-full shrink-0 text-bone/80" />
-              <div className="frame-in flex min-h-0 flex-1 flex-col border-[4px] border-bone bg-coal">
-                <div className="flex h-10 shrink-0 items-center gap-4 border-b border-line px-4">
-                  <div className="flex gap-1.5">
-                    {[0, 1, 2].map((i) => (
-                      <span key={i} className="h-2.5 w-2.5 rounded-full border border-bone/50" />
-                    ))}
-                  </div>
-                  <div className="flex-1 truncate text-center text-[12px] text-mute">
-                    <span className="text-bone">tuidea</span>.hyvento.co
-                  </div>
-                  <div className="w-12" />
-                </div>
-                <div className="min-h-0 flex-1">
-                  <MiniSite key={n} state={state} buildKey={buildKey} focus={IDLE} onStep={setLog} />
-                </div>
-              </div>
-            </div>
-
-            {/* Phone: alone on small screens, in front of the browser on large ones */}
-            <div className="absolute inset-0 lg:inset-auto lg:right-0 lg:bottom-0 lg:h-[min(88%,540px)] lg:w-[262px]">
-              <div className="frame-in h-full overflow-hidden rounded-[38px] border-[4px] border-bone bg-coal p-[5px] shadow-[0_40px_80px_rgb(0_0_0/0.6)]">
-                <div className="h-full overflow-hidden rounded-[29px]">
-                  <MiniSite key={n} state={state} buildKey={buildKey} focus={IDLE} />
-                </div>
-              </div>
-            </div>
+          ))}
+        </p>
+        <div ref={stage} inert aria-hidden="true" data-sample={index} className="flex flex-col lg:min-h-[420px] lg:flex-1">
+          <div key={index} className={`frame-in relative min-w-0 lg:h-[min(62dvh,560px)] lg:min-h-[420px] ${BOX[index]} [animation:rise_0.5s_var(--ease-out-expo)]`}>
+            <Suspense fallback={<div className="h-full w-full border-[4px] border-bone/30" />}>
+              <Scene index={index} />
+            </Suspense>
           </div>
         </div>
       </div>
