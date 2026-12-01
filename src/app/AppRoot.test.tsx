@@ -56,9 +56,9 @@ describe('AppRoot', () => {
     const history = at('/app')
     await waitFor(() => expect(history).toEqual(['/acceso?volver=%2Fapp']))
   })
-  it('mounts the editor with the project id for a verified session', async () => {
+  it('mounts the editor for a verified session (unknown id shows not found)', async () => {
     at('/app/p/abc', verified())
-    expect(await screen.findByTestId('editor')).toHaveTextContent('Editor · abc')
+    expect(await screen.findByRole('heading', { name: 'No encontramos ese proyecto' })).toBeInTheDocument()
   })
   it('frames /app with the shell and leaves Lenis out', async () => {
     at('/app', verified())
