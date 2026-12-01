@@ -1,0 +1,88 @@
+{
+  "$schema": "https://wigilabs.dev/schemas/wigi.v1.json",
+  "version": 1,
+  "nombre": "hyvento-feria",
+  "tipo": "front-web",
+  "plataforma": "react",
+  "framework": "vite",
+  "idioma": "es",
+  "lenguaje": "typescript",
+  "runtime": {
+    "nombre": "node",
+    "version": "24",
+    "fuente": ".nvmrc"
+  },
+  "gestor": "npm",
+  "comandos": {
+    "instalar": "npm ci",
+    "dev": "npm run dev -- --port {puerto} --strictPort",
+    "lint": "npm run lint",
+    "tipos": "npx tsc -b",
+    "test": "npm test",
+    "testBd": "npm run test:db",
+    "testIntegracion": "npm run test:int",
+    "build": "npm run build",
+    "verificar": "npm run verify"
+  },
+  "patrones": {
+    "tests": [
+      "*.test.*",
+      "supabase/tests/**"
+    ],
+    "casosDeTest": [
+      "^\\s*(it|test)(\\.each)?\\(",
+      "^select (ok|is|isnt|throws_ok|lives_ok|results_eq|is_empty|table_privs_are|column_privs_are)\\("
+    ],
+    "lockfiles": [
+      "package-lock.json"
+    ],
+    "componentes": [
+      "src/features/**/*.tsx",
+      "src/components/**/*.tsx"
+    ]
+  },
+  "arquitectura": {
+    "estilo": "modular",
+    "capas": [
+      "shared",
+      "domain",
+      "data",
+      "ui",
+      "app"
+    ],
+    "reglaDependencia": "vitest:src/test/boundaries.test.ts",
+    "logicaDeNegocioEn": "src/features/*/domain"
+  },
+  "convenciones": {
+    "estilos": {
+      "sistema": "tailwind-v4 + css-variables",
+      "prefijoTokens": "--s-",
+      "archivoTokens": "src/index.css"
+    }
+  },
+  "git": {
+    "ramaIntegracion": "dev",
+    "ramaProduccion": "main",
+    "ambitosCommit": [
+      "repo",
+      "landing",
+      "rutas",
+      "acceso",
+      "proyectos",
+      "catalogo",
+      "constructor",
+      "bd"
+    ],
+    "hooks": "ninguno",
+    "proveedor": "github"
+  },
+  "ci": {
+    "checks": [
+      "lint",
+      "test",
+      "build",
+      "test:db",
+      "test:int"
+    ]
+  }
+}
