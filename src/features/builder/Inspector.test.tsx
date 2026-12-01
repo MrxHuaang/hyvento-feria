@@ -62,7 +62,8 @@ describe('Inspector', () => {
     await userEvent.click(canvas().getByRole('button', { name: 'Portada' }))
     const f = panel().getByLabelText('Subtítulo')
     await userEvent.clear(f)
-    await userEvent.type(f, 'a'.repeat(205))
+    await userEvent.click(f)
+    await userEvent.paste('a'.repeat(205)) // paste, not 205 keystrokes: keeps the test fast under load
     expect((f as HTMLTextAreaElement).value).toHaveLength(200)
     expect(panel().getByText('200/200')).toBeInTheDocument()
   })
