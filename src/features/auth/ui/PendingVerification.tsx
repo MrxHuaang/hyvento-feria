@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'wouter'
 import type { MemoryAuth } from '../data/memoryAuth.ts'
 import { messageFor, toAuthError } from '../domain/errors.ts'
 import { useAuth } from './AuthProvider.tsx'
@@ -49,9 +50,10 @@ export function PendingVerification({ email }: { email: string }) {
       </p>
       {link && (
         <p className="mt-6 text-sm">
-          <a href={link} className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-bone">
+          {/* In-app navigation: a full reload would drop the in-memory user this link belongs to. */}
+          <Link href={link} className="underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-bone">
             Abrir el enlace de verificación (modo memoria)
-          </a>
+          </Link>
         </p>
       )}
     </section>
