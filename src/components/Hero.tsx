@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { useGSAP } from '@gsap/react'
-import { ArrowDown, ArrowUpRight } from '@phosphor-icons/react'
+import { ArrowDown, ArrowRight, ArrowUpRight } from '@phosphor-icons/react'
 import { ArchFrame, Drape, Ground, Seal, Sunburst, Woodcut, ink, inkStill, type ObjectName } from './Art'
 import { Armillary } from './Armillary'
 import { goTo, leaveEditor, reducedMotion } from '../lib/scroll'
@@ -19,8 +19,8 @@ export function Nav() {
           hyvento.co
           <ArrowUpRight size={14} weight="bold" />
         </a>
-        <a href="#estudio" onClick={(e) => (e.preventDefault(), goTo('#estudio'))} className="btn !bg-coal !px-4 !py-2.5">
-          Arma tu página
+        <a href="/app" className="btn !bg-coal !px-4 !py-2.5">
+          Constructor
         </a>
       </nav>
     </header>
@@ -118,7 +118,7 @@ export function Hero({ ready }: { ready: boolean }) {
         idle.push(gsap.to(el, { y: i % 2 ? 16 : -18, rotate: i % 2 ? 7 : -6, duration: 3.2 + (i % 4) * 0.7, ease: 'sine.inOut', yoyo: true, repeat: -1 }))
       })
       idle.push(gsap.to('.drape-sway', { skewX: 3, scaleX: 1.06, duration: 4.5, ease: 'sine.inOut', yoyo: true, repeat: -1 }))
-      // Stop the loops once the visitor is in the editor; nothing here is on screen then
+      // Stop the loops once the visitor is at the showcase; nothing here is on screen then
       ScrollTrigger.create({ trigger: document.querySelector('#estudio'), start: 'top 15%', end: 'max', onToggle: (self) => idle.forEach((t) => (self.isActive ? t.pause() : t.resume())) })
 
       const movers = gsap.utils.toArray<HTMLElement>('[data-depth]').map((el) => ({
@@ -208,7 +208,7 @@ export function Hero({ ready }: { ready: boolean }) {
         <span className="h-top line-mask absolute inset-x-0 top-[11dvh]">
           <span>{letters('Míralo antes')}</span>
         </span>
-        <span className="h-bot line-mask absolute inset-x-0 bottom-[31dvh] sm:bottom-[12dvh]">
+        <span className="h-bot line-mask absolute inset-x-0 bottom-[calc(31dvh+56px)] sm:bottom-[12dvh]">
           <span>{letters('de pagarlo')}</span>
         </span>
       </h1>
@@ -232,13 +232,17 @@ export function Hero({ ready }: { ready: boolean }) {
           <br />
           armada en vivo, con tu logo y tus colores.
         </p>
-        {/* Two ways in: try the prototype here, or go straight to the real studio */}
-        <div className="hero-fade flex shrink-0 flex-col gap-2 sm:items-end">
-          <a href="#estudio" onClick={(e) => (e.preventDefault(), goTo('#estudio'))} className="btn btn-solid justify-between">
-            Probar el prototipo
+        {/* Ways in: build in the app (needs an account) or see the showcase below. The studio link lives in the nav from sm up */}
+        <div className="hero-fade flex shrink-0 flex-col gap-2">
+          <a href="/app" className="btn btn-solid justify-between">
+            Crear mi proyecto
+            <ArrowRight size={16} weight="bold" />
+          </a>
+          <a href="#estudio" onClick={(e) => (e.preventDefault(), goTo('#estudio'))} className="btn justify-between !bg-coal">
+            Ver cómo funciona
             <ArrowDown size={16} weight="bold" />
           </a>
-          <a href="https://hyvento.co" target="_blank" rel="noreferrer" className="btn justify-between !bg-coal">
+          <a href="https://hyvento.co" target="_blank" rel="noreferrer" className="btn justify-between !bg-coal sm:!hidden">
             Hablar con Hyvento
             <ArrowUpRight size={16} weight="bold" />
           </a>
