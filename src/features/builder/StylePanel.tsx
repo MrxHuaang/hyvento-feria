@@ -1,21 +1,10 @@
-// «Estilo» tab (plan.md §9.6): project name, ready palettes, typography and corners with live previews
-// (styled like Studio). The custom colour picker arrives with T36 and plugs in at the marked slot.
+// «Estilo» tab (plan.md §9.6): project name, palette editor, typography and corners with live previews
+// (styled like Studio).
 import { useState } from 'react'
 import { FONTS, RADII, type FontId, type Radius } from '../../lib/config'
 import type { Palette, ProjectDoc } from '../projects/domain/project'
+import { PaletteEditor } from './color/PaletteEditor'
 
-const PALETTE_PRESETS: readonly { name: string; palette: Palette }[] = [
-  { name: 'Azul y arena', palette: { primario: '#2f7bff', acento: '#c8a15a', fondo: '#f4ebd9', texto: '#16110b' } },
-  { name: 'Noche dorada', palette: { primario: '#c8a15a', acento: '#2f7bff', fondo: '#16110b', texto: '#f4ebd9' } },
-  { name: 'Bosque', palette: { primario: '#1f4e3d', acento: '#c8a15a', fondo: '#f3f1e8', texto: '#14201a' } },
-  { name: 'Cartel', palette: { primario: '#b3261e', acento: '#1c1c1c', fondo: '#ffffff', texto: '#1c1c1c' } },
-  { name: 'Neón', palette: { primario: '#c9f23a', acento: '#d4577a', fondo: '#111111', texto: '#f5f5f0' } },
-  { name: 'Dulce', palette: { primario: '#d4577a', acento: '#27408b', fondo: '#fff4f6', texto: '#2a1520' } },
-  { name: 'Marino', palette: { primario: '#27408b', acento: '#8fa3ad', fondo: '#f2f5f9', texto: '#101a33' } },
-  { name: 'Tinta', palette: { primario: '#1c1c1c', acento: '#b3261e', fondo: '#f7f5f0', texto: '#1c1c1c' } },
-]
-
-const same = (a: Palette, b: Palette) => a.primario === b.primario && a.acento === b.acento && a.fondo === b.fondo && a.texto === b.texto
 const title = 'label text-mute'
 const pick = 'border border-line text-mute transition-colors hover:text-bone focus-visible:outline-2 focus-visible:outline-[#2f7bff] aria-pressed:border-[#2f7bff] aria-pressed:text-bone'
 
@@ -28,7 +17,7 @@ export function StylePanel({
 }: {
   doc: Pick<ProjectDoc, 'name' | 'palette' | 'font' | 'radius'>
   onName: (name: string) => void
-  onPalette: (palette: Palette) => void
+  onPalette: (palette: Partial<Palette>) => void
   onFont: (font: FontId) => void
   onRadius: (radius: Radius) => void
 }) {
@@ -36,23 +25,7 @@ export function StylePanel({
     <div className="grid gap-7">
       <NameInput key={doc.name} value={doc.name} onCommit={onName} />
 
-      <div>
-        <h3 className={title}>Paletas</h3>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          {PALETTE_PRESETS.map(({ name, palette: p }) => (
-            <button key={name} type="button" aria-pressed={same(doc.palette, p)} onClick={() => onPalette(p)} className={`${pick} px-2.5 py-2 text-left`}>
-              <span className="flex h-5 border border-line" aria-hidden="true">
-                {[p.primario, p.acento, p.fondo, p.texto].map((c) => (
-                  <i key={c} className="block flex-1" style={{ background: c }} />
-                ))}
-              </span>
-              <span className="mt-1.5 block text-[12px]">{name}</span>
-            </button>
-          ))}
-        </div>
-        {/* T36: the custom colour picker goes here (setPalette already takes partial palettes). */}
-        <div data-slot="custom-colors" />
-      </div>
+      <PaletteEditor palette={doc.palette} onChange={onPalette} />
 
       <div>
         <h3 className={title}>Tipografía</h3>
