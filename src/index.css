@@ -335,6 +335,19 @@ textarea.field {
   min-height: 0;
 }
 
+/* Editor below 1024 px (plan.md §9.2): 44 px touch targets and 16 px fields, so iOS does not zoom on focus.
+   The painted preview is inert and keeps its own sizes. */
+@media (width < 64rem) {
+  .editor-touch button:not([inert] *) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  .editor-touch :is(input:not([type='range'], [type='checkbox'], [type='radio'], [type='color']), textarea):not([inert] *) {
+    min-height: 2.75rem;
+    font-size: max(16px, 1em);
+  }
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }

@@ -2,7 +2,7 @@
 // Every block is wrapped in a selectable element; its painted content stays inert and the action bar
 // lives outside that subtree. Positions are always indexes inside the block's own zone (zones.ts).
 import { ArrowDown, ArrowUp, CopySimple, EyeSlash, Trash, type Icon } from '@phosphor-icons/react'
-import type { KeyboardEvent, MouseEvent, ReactNode } from 'react'
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { REGISTRY, lookup } from '../catalog/registry'
 import { themeVars } from '../catalog/theme'
 import type { Block, ProjectDoc, Screen } from '../projects/domain/project'
@@ -54,6 +54,12 @@ export function Canvas({
   onSelect: (id: string | null) => void
   onAction: (action: BlockAction, id: string) => void
 }) {
+  // The chosen block (just added from the library, or picked in Capas) scrolls into view.
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (selectedId) root.current?.querySelector(`[data-canvas-block="${selectedId}"]`)?.scrollIntoView({ block: 'nearest' })
+  }, [selectedId])
+
   const renderBlock = (block: Block, content: ReactNode) => {
     const name = blockName(block.type)
     const on = block.id === selectedId
@@ -79,7 +85,8 @@ export function Canvas({
           {content}
         </div>
         {on && (
-          <div role="group" aria-label={`Acciones de ${name}`} className="absolute top-1 right-1 z-10 flex items-stretch bg-[#2f7bff] font-sans text-white shadow-[0_6px_18px_rgb(0_0_0/0.35)]">
+          // no touch gestures or callout on the bar: the drag handle (T42) joins it
+          <div role="group" aria-label={`Acciones de ${name}`} className="absolute top-1 right-1 z-10 flex touch-none items-stretch select-none [-webkit-touch-callout:none] bg-[#2f7bff] font-sans text-white shadow-[0_6px_18px_rgb(0_0_0/0.35)]">
             <span className="hidden max-w-[10rem] items-center truncate px-2 text-[10px] font-semibold tracking-[0.14em] uppercase @sm:flex">{name}</span>
             {TOOLS.map(([kind, label, Glyph]) => {
               const disabled = blockAction(kind, block.id, screen) === null
@@ -113,7 +120,8 @@ export function Canvas({
 
   const empty = !screen.blocks.some((b) => !b.hidden)
   return (
-    <div className="flex h-full min-h-0 w-full min-w-0 justify-center" onClick={clear} onKeyDown={escape}>
+    // Below 1024 px every frame (browser and window too) is shown at phone width.
+    <div ref={root} className="flex h-full min-h-0 w-full min-w-0 justify-center max-lg:*:max-w-[420px]" onClick={clear} onKeyDown={escape}>
       {empty ? (
         <FrameFor doc={doc}>
           <div

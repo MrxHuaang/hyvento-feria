@@ -1,8 +1,9 @@
 // The project editor at /app/p/:id (plan.md §9.1, §9.4). Only composes: the loader fetches and normalizes the
 // project, the workbench keeps the document in a reducer over reduce(), autosaves it and lays out top bar,
-// library, screen tabs + canvas and the right panel. Desktop layout only; the phone layout arrives with T41.
+// library, screen tabs + canvas and the right panel. Below 1024 px (plan.md §9.2) the same pieces form one
+// screen: canvas on top and a bottom panel whose tabs include the library.
 import { ArrowClockwise, Receipt } from '@phosphor-icons/react'
-import { useEffect, useReducer, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useReducer, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react'
 import { Link } from 'wouter'
 import { useSession } from '../auth/ui/AuthProvider'
 import { REGISTRY, lookup } from '../catalog/registry'
@@ -139,10 +140,21 @@ function editorReducer(s: EditorState, e: EditorEvent): EditorState {
   }
 }
 
-// ---- Workbench: the desktop composition ---------------------------------------------------------------
+// ---- Workbench: desktop (≥ 1024 px) and phone compositions of the same pieces --------------------------
 
-type PanelTab = 'bloque' | 'estilo' | 'capas'
-const PANEL_TABS: readonly (readonly [PanelTab, string])[] = [['bloque', 'Bloque'], ['estilo', 'Estilo'], ['capas', 'Capas']]
+// One query decides the layout: CSS breakpoints (lg:) and the tabs below must agree.
+const DESKTOP = '(min-width: 1024px)'
+const onDesktopChange = (cb: () => void) => {
+  const m = window.matchMedia(DESKTOP)
+  m.addEventListener('change', cb)
+  return () => m.removeEventListener('change', cb)
+}
+const useDesktop = () => useSyncExternalStore(onDesktopChange, () => window.matchMedia(DESKTOP).matches)
+
+// «Biblioteca» is a tab only on phones; on desktop the library has its own column and «Bloque» stands in for it.
+type PanelTab = 'biblioteca' | 'bloque' | 'estilo' | 'capas'
+const DESKTOP_TABS: readonly (readonly [PanelTab, string])[] = [['bloque', 'Bloque'], ['estilo', 'Estilo'], ['capas', 'Capas']]
+const PHONE_TABS: readonly (readonly [PanelTab, string])[] = [['biblioteca', 'Biblioteca'], ['capas', 'Capas'], ['estilo', 'Estilo'], ['bloque', 'Bloque']]
 
 function Workbench({ userId, project, initial }: { userId: string; project: Project; initial: ProjectDoc }) {
   const repo = useProjects()
@@ -179,8 +191,12 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
     repo.markWhatsapp(project.id).catch(() => {}) // a missed mark never blocks the visitor
   }
 
-  // Right panel: choosing a block on the canvas opens «Bloque».
-  const [tab, setTab] = useState<PanelTab>('bloque')
+  // Panel: choosing a block on the canvas opens «Bloque». The tab survives crossing 1024 px both ways.
+  const desktop = useDesktop()
+  const [tab, setTab] = useState<PanelTab>('biblioteca')
+  const body = tab === 'biblioteca' ? 'bloque' : tab // what the panel body shows
+  const current = desktop ? body : tab
+  const panelTabs = desktop ? DESKTOP_TABS : PHONE_TABS
   const tabs = useRef<HTMLDivElement>(null)
   const pick = (id: string | null) => {
     dispatch({ type: 'select', id })
@@ -190,30 +206,38 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
     if (!step) return
     e.preventDefault()
-    const at = PANEL_TABS.findIndex(([id]) => id === tab)
-    const next = PANEL_TABS[(at + step + PANEL_TABS.length) % PANEL_TABS.length][0]
+    const at = panelTabs.findIndex(([id]) => id === current)
+    const next = panelTabs[(at + step + panelTabs.length) % panelTabs.length][0]
     setTab(next)
     tabs.current?.querySelector<HTMLElement>(`#panel-tab-${next}`)?.focus()
   }
+  // Phone: once the on-screen keyboard is up, bring the focused field back into the panel's view.
+  const reveal = (e: FocusEvent) => {
+    const t = e.target
+    if (desktop || !(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement)) return
+    setTimeout(() => t.scrollIntoView({ block: 'center' }), 300)
+  }
+
+  const library = <Library platform={doc.platform} screen={screen} onAdd={add} />
 
   return (
     <main
       aria-label={`Editor de ${doc.name}`}
-      className="flex min-h-[calc(100dvh-3.6875rem)] flex-col bg-coal text-bone lg:grid lg:h-[calc(100dvh-3.6875rem)] lg:grid-cols-[17.5rem_minmax(0,1fr)_18.5rem] lg:grid-rows-[auto_minmax(0,1fr)] lg:overflow-hidden"
+      className="editor-touch grid h-[calc(100dvh-3.6875rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_46dvh_minmax(0,1fr)] overflow-hidden bg-coal text-bone lg:grid-cols-[17.5rem_minmax(0,1fr)_18.5rem] lg:grid-rows-[auto_minmax(0,1fr)]"
     >
-      {/* Top bar */}
-      <header className="lg:col-span-3 flex min-h-13 items-center gap-3 border-b border-line px-4">
+      {/* Top bar; on phones it wraps instead of clipping when the save state grows */}
+      <header className="flex min-h-13 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-1 lg:col-span-3 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0">
         <NameField key={doc.name} value={doc.name} onCommit={(name) => edit({ type: 'rename', name })} />
-        <span className="label shrink-0 border border-line px-2 py-1 text-mute">{PLATFORM[doc.platform]}</span>
-        <span className="flex-1" />
+        <span className="label shrink-0 border border-line px-2 py-1 text-mute max-sm:hidden">{PLATFORM[doc.platform]}</span>
+        <span className="hidden lg:block lg:flex-1" />
         <SaveStatus status={autosave.status} sinRespaldo={autosave.sinRespaldo} onRetry={autosave.retry} />
         <button
           type="button"
           onClick={() => setSummary(true)}
-          className="label flex shrink-0 items-center gap-2 border border-bone bg-bone px-3 py-2 text-coal transition-colors hover:bg-transparent hover:text-bone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7bff]"
+          className="label flex shrink-0 items-center justify-center gap-2 border border-bone bg-bone px-3 py-2 text-coal transition-colors hover:bg-transparent hover:text-bone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7bff] active:bg-transparent active:text-bone"
         >
           <Receipt size={14} aria-hidden="true" />
-          Ver resumen
+          <span className="max-sm:sr-only">Ver resumen</span>
         </button>
         <Summary
           open={summary}
@@ -226,9 +250,11 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
         />
       </header>
 
-      <aside aria-label="Biblioteca" className="min-h-0 border-line lg:border-r">
-        <Library platform={doc.platform} screen={screen} onAdd={add} />
-      </aside>
+      {desktop && (
+        <aside aria-label="Biblioteca" className="min-h-0 border-r border-line">
+          {library}
+        </aside>
+      )}
 
       <div className="flex min-h-0 min-w-0 flex-col">
         <ScreenTabs
@@ -239,38 +265,52 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
           onRename={(id, name) => edit({ type: 'renameScreen', id, name })}
           onRemove={(id) => edit({ type: 'removeScreen', id })}
         />
-        <section aria-label="Lienzo" className="min-h-[28rem] flex-1 bg-[radial-gradient(rgb(244_235_217/0.07)_1px,transparent_1px)] [background-size:18px_18px] p-6 lg:min-h-0">
+        <section
+          aria-label="Lienzo"
+          className="min-h-0 flex-1 bg-[radial-gradient(rgb(244_235_217/0.07)_1px,transparent_1px)] [background-size:18px_18px] p-3 max-lg:overflow-auto max-lg:overscroll-contain max-lg:[&_[data-zone]]:overscroll-contain lg:p-6"
+        >
           <Canvas doc={doc} screen={screen} selectedId={selectedId} onSelect={pick} onAction={act} />
         </section>
-        <p role="status" aria-live="polite" className="label min-h-8 shrink-0 truncate border-t border-line px-4 py-2 text-mute">
+        <p role="status" aria-live="polite" className="label min-h-7 shrink-0 truncate border-t border-line px-4 py-1 lg:min-h-8 lg:py-2 text-mute">
           {state.note}
         </p>
       </div>
 
-      <aside aria-label="Panel del bloque" className="flex min-h-0 flex-col border-line lg:border-l">
+      <aside aria-label="Panel del bloque" onFocus={reveal} className="flex min-h-0 flex-col border-t border-line lg:border-t-0 lg:border-l">
         <div ref={tabs} role="tablist" aria-label="Panel" className="flex shrink-0 border-b border-line">
-          {PANEL_TABS.map(([id, label]) => (
+          {panelTabs.map(([id, label]) => (
             <button
               key={id}
               id={`panel-tab-${id}`}
               type="button"
               role="tab"
-              aria-selected={tab === id}
-              aria-controls="panel-body"
-              tabIndex={tab === id ? 0 : -1}
+              aria-selected={current === id}
+              aria-controls={id === 'biblioteca' ? 'panel-biblioteca' : 'panel-body'}
+              tabIndex={current === id ? 0 : -1}
               onClick={() => setTab(id)}
               onKeyDown={onTabKey}
-              className="label min-h-10 flex-1 border-b-2 border-transparent text-mute transition-colors hover:text-bone focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2f7bff] aria-selected:border-[#2f7bff] aria-selected:text-bone"
+              className="label min-h-10 min-w-0 flex-1 border-b-2 border-transparent px-1 tracking-[0.08em] text-mute transition-colors hover:text-bone focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2f7bff] aria-selected:border-[#2f7bff] aria-selected:text-bone lg:px-0 lg:tracking-[0.16em]"
             >
               {label}
             </button>
           ))}
         </div>
-        <div id="panel-body" role="tabpanel" aria-labelledby={`panel-tab-${tab}`} className="min-h-0 flex-1 overflow-y-auto p-4">
-          {tab === 'bloque' && (
+        {!desktop && (
+          <div id="panel-biblioteca" role="tabpanel" aria-labelledby="panel-tab-biblioteca" hidden={tab !== 'biblioteca'} className="min-h-0 flex-1">
+            {library}
+          </div>
+        )}
+        <div
+          id="panel-body"
+          role="tabpanel"
+          aria-labelledby={`panel-tab-${body}`}
+          hidden={!desktop && tab === 'biblioteca'}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 max-lg:pb-[calc(1rem+env(safe-area-inset-bottom))]"
+        >
+          {body === 'bloque' && (
             <Inspector block={selected} screen={screen} onProp={(id, key, value) => edit({ type: 'setProp', screenId: screen.id, id, key, value })} onAction={act} />
           )}
-          {tab === 'estilo' && (
+          {body === 'estilo' && (
             <StylePanel
               doc={doc}
               onName={(name) => edit({ type: 'rename', name })}
@@ -279,7 +319,7 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
               onRadius={(radius) => edit({ type: 'setRadius', radius })}
             />
           )}
-          {tab === 'capas' && <Layers screen={screen} selectedId={selectedId} onSelect={(id) => dispatch({ type: 'select', id })} onAction={act} />}
+          {body === 'capas' && <Layers screen={screen} selectedId={selectedId} onSelect={(id) => dispatch({ type: 'select', id })} onAction={act} />}
         </div>
       </aside>
       <SaveDialogs userId={userId} project={project} autosave={autosave} onReady={() => setReady(true)} onLoad={(d) => dispatch({ type: 'load', doc: d })} />
@@ -308,7 +348,7 @@ function NameField({ value, onCommit }: { value: string; onCommit: (name: string
           requestAnimationFrame(() => (e.target as HTMLInputElement).blur())
         }
       }}
-      className="min-w-24 max-w-md border-b border-transparent [field-sizing:content] bg-transparent py-1 text-lg font-medium text-bone transition-colors hover:border-line focus:border-[#2f7bff] focus:outline-none"
+      className="min-w-24 max-w-md border-b border-transparent [field-sizing:content] bg-transparent py-1 text-lg font-medium text-bone transition-colors hover:border-line focus:border-[#2f7bff] focus:outline-none max-lg:max-w-none max-lg:flex-1 max-lg:basis-0 max-lg:truncate max-lg:[field-sizing:fixed]"
     />
   )
 }

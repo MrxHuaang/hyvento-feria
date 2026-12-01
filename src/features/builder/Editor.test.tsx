@@ -30,6 +30,13 @@ beforeAll(() => {
   }
 })
 
+/** The layout query (min-width: 1024px) answers `desktop`; jsdom has no layout of its own. */
+const viewport = (desktop: boolean) =>
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({ matches: desktop && query === '(min-width: 1024px)', media: query, onchange: null, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false }) as MediaQueryList,
+  )
+
 // Autosave waits SAVE_DELAY: fake timers that also follow real time, so findBy* and waitFor keep working.
 let user: ReturnType<typeof userEvent.setup>
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -38,6 +45,7 @@ beforeEach(() => {
   user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
   sessionStorage.clear()
   localStorage.clear()
+  viewport(true) // desktop unless a test says otherwise
 })
 afterEach(() => {
   vi.restoreAllMocks()
@@ -436,5 +444,30 @@ describe('Editor · resumen', () => {
     expect((await r.get(id)).doc.screens[0].blocks).toHaveLength(1)
     await user.click(link)
     await waitFor(async () => expect((await r.list())[0].whatsappAt).not.toBeNull())
+  })
+})
+
+describe('Editor · teléfono (< 1024 px)', () => {
+  beforeEach(() => viewport(false))
+  const panel = () => within(screen.getByRole('complementary', { name: 'Panel del bloque' }))
+
+  it('el panel inferior tiene Biblioteca, Capas, Estilo y Bloque; la biblioteca va dentro y tocar añade', async () => {
+    await open('web')
+    expect(screen.queryByRole('complementary', { name: 'Biblioteca' })).toBeNull()
+    expect(panel().getAllByRole('tab').map((t) => t.textContent)).toEqual(['Biblioteca', 'Capas', 'Estilo', 'Bloque'])
+    expect(panel().getByRole('tab', { name: 'Biblioteca' })).toHaveAttribute('aria-selected', 'true')
+    await user.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: /^Portada/ }))
+    expect(canvas().getByRole('button', { name: 'Portada' })).toHaveAttribute('aria-pressed', 'true')
+    expect(panel().getByRole('tab', { name: 'Biblioteca' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('elegir un bloque en el lienzo abre «Bloque» y volver a Biblioteca conserva la búsqueda', async () => {
+    await open('web', [newBlock('web.hero', { titulo: 'Hola', subtitulo: 'x', boton: 'Ir', disposicion: 'dividida' })])
+    await user.type(within(screen.getByRole('tabpanel')).getByRole('searchbox'), 'pie')
+    await user.click(canvas().getByRole('button', { name: 'Portada' }))
+    expect(panel().getByRole('tab', { name: 'Bloque' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(screen.getByRole('tabpanel')).getByLabelText('Título')).toHaveValue('Hola')
+    await user.click(panel().getByRole('tab', { name: 'Biblioteca' }))
+    expect(within(screen.getByRole('tabpanel')).getByRole('searchbox')).toHaveValue('pie')
   })
 })
