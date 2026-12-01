@@ -1,14 +1,18 @@
-import type { ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { Route, Switch, useLocation } from 'wouter'
 import { isMemoryBackend } from '../features/auth/data/index.ts'
 import type { AuthGateway } from '../features/auth/domain/types.ts'
 import { AccessPage } from '../features/auth/ui/AccessPage.tsx'
-import { AuthProvider, useAuthStatus } from '../features/auth/ui/AuthProvider.tsx'
+import { AppShell } from '../features/auth/ui/AppShell.tsx'
+import { AuthProvider, useAuthStatus, useSession } from '../features/auth/ui/AuthProvider.tsx'
 import { PrivacyPage } from '../features/auth/ui/PrivacyPage.tsx'
+import { RequireVerified } from '../features/auth/ui/RequireVerified.tsx'
 import { ResetPage } from '../features/auth/ui/ResetPage.tsx'
 import { VerifyPage } from '../features/auth/ui/VerifyPage.tsx'
 import { Editor } from '../features/builder/Editor.tsx'
+import { createProjects } from '../features/projects/data/index.ts'
 import { ProjectsPage } from '../features/projects/ui/ProjectsPage.tsx'
+import { ProjectsProvider } from '../features/projects/ui/ProjectsProvider.tsx'
 import { NotFound } from '../shared/ui/NotFound.tsx'
 
 function Screen({ title, children }: { title: string; children: ReactNode }) {
@@ -24,11 +28,32 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
 
 const linkClass = 'underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-bone'
 
-// Public pages stay reachable when access fails; everything else waits for the auth state.
+function UserProjects({ children }: { children: ReactNode }) {
+  const userId = useSession()?.userId ?? null
+  // One repository per user: another account never sees the previous one's in-memory projects.
+  const repo = useMemo(() => createProjects({ userId: () => userId }), [userId])
+  return <ProjectsProvider repo={repo}>{children}</ProjectsProvider>
+}
+
+/** Everything under /app goes through here, in this order. The only place that mounts the projects provider. */
+export function Protected({ children }: { children: ReactNode }) {
+  return (
+    <RequireVerified>
+      <UserProjects>
+        <AppShell>{children}</AppShell>
+      </UserProjects>
+    </RequireVerified>
+  )
+}
+
+const isAppPath = (path: string) => path === '/app' || path.startsWith('/app/')
+
+// Public pages stay reachable when access fails; /app gets its loading and retry screens from RequireVerified.
 function Gate() {
   const { status, configError, retry } = useAuthStatus()
   const [path] = useLocation()
-  if (path !== '/privacidad') {
+  const ownScreens = path === '/privacidad' || (isAppPath(path) && status !== 'config')
+  if (!ownScreens) {
     if (status === 'config')
       return (
         <Screen title="Falta configurar el acceso">
@@ -56,8 +81,16 @@ function Gate() {
       <Route path="/verificar" component={VerifyPage} />
       <Route path="/restablecer" component={ResetPage} />
       <Route path="/privacidad" component={PrivacyPage} />
-      <Route path="/app" component={ProjectsPage} />
-      <Route path="/app/p/:id">{(params) => <Editor id={params.id} />}</Route>
+      {/* One Protected for both pages, so the shell and the repository survive moving between them. */}
+      <Route path="/app/*?">
+        <Protected>
+          <Switch>
+            <Route path="/app" component={ProjectsPage} />
+            <Route path="/app/p/:id">{(params) => <Editor id={params.id} />}</Route>
+            <Route component={NotFound} />
+          </Switch>
+        </Protected>
+      </Route>
       <Route component={NotFound} />
     </Switch>
   )
