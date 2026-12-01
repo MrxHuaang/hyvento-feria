@@ -35,3 +35,6 @@ dist-ssr
 .wigi/
 !.env.example
 supabase/.env
+
+# Browser automation artefacts
+.playwright-mcp/
