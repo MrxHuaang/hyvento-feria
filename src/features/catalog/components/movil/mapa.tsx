@@ -27,13 +27,13 @@ export default define({
         <path d="M0 40 H120 M0 80 H120 M30 0 V160 M80 0 V160 M0 150 L120 20" fill="none" stroke="var(--s-bg)" strokeWidth="5" />
         <path d="M0 40 H120 M0 80 H120 M30 0 V160 M80 0 V160 M0 150 L120 20" fill="none" stroke="var(--s-ink)" strokeWidth="0.5" opacity="0.3" />
       </svg>
-      <span className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-full text-[var(--s-brand)] drop-shadow">
+      <span className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-full text-[var(--s-brand)] drop-shadow-[0_2px_3px_color-mix(in_srgb,var(--s-ink)_30%,transparent)]">
         <MapPin aria-hidden="true" size={44} weight="fill" />
       </span>
-      <span className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-[var(--s-bg)] text-[var(--s-brand)] shadow">
+      <span className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-[var(--s-bg)] text-[var(--s-brand)] shadow-[0_2px_8px_color-mix(in_srgb,var(--s-ink)_18%,transparent)]">
         <NavigationArrow aria-hidden="true" size={20} weight="fill" />
       </span>
-      <div className="absolute inset-x-4 bottom-4 flex flex-col gap-3 bg-[var(--s-bg)] p-4 shadow [border-radius:var(--s-r)] @md:right-auto @md:w-80">
+      <div className="absolute inset-x-4 bottom-4 flex flex-col gap-3 bg-[var(--s-bg)] p-4 shadow-[0_4px_16px_color-mix(in_srgb,var(--s-ink)_18%,transparent)] [border-radius:var(--s-r)] @md:right-auto @md:w-80">
         <div className="min-w-0">
           <p className={eyebrow}>Nuestra sede</p>
           <p className="site-head text-[length:1.25em] leading-tight">{props.lugar}</p>
