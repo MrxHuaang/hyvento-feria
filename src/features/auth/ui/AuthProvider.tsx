@@ -38,12 +38,18 @@ export function AuthProvider({ gateway: injected, children }: { gateway?: AuthGa
   useEffect(() => {
     if (!gateway) return
     let alive = true
-    const off = gateway.onChange((s) => alive && setSession(s))
+    // Latest identity reported by events. An init() answer about another identity is older than the event
+    // (e.g. started with one account while another tab signed in with a different one) and is dropped.
+    let event: { session: Session | null } | null = null
+    const off = gateway.onChange((s) => {
+      event = { session: s }
+      if (alive) setSession(s)
+    })
     initRef.current ??= gateway.init()
     initRef.current.then(
       (r) => {
         if (!alive) return
-        setSession(r.session)
+        if (!event || event.session?.userId === r.session?.userId) setSession(r.session)
         setReturnError((prev) => prev ?? r.returnError)
         setStatus('listo')
       },

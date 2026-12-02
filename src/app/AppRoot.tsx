@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, type ReactNode } from 'react'
 import { Route, Switch, useLocation } from 'wouter'
 import { isMemoryBackend } from '../features/auth/data/index.ts'
 import type { AuthGateway } from '../features/auth/domain/types.ts'
@@ -11,6 +11,7 @@ import { ResetPage } from '../features/auth/ui/ResetPage.tsx'
 import { VerifyPage } from '../features/auth/ui/VerifyPage.tsx'
 import { Editor } from '../features/builder/Editor.tsx'
 import { createProjects } from '../features/projects/data/index.ts'
+import { ProjectError, type ProjectRepository } from '../features/projects/domain/repository.ts'
 import { ProjectsPage } from '../features/projects/ui/ProjectsPage.tsx'
 import { ProjectsProvider } from '../features/projects/ui/ProjectsProvider.tsx'
 import { NotFound } from '../shared/ui/NotFound.tsx'
@@ -28,18 +29,43 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
 
 const linkClass = 'underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-bone'
 
-function UserProjects({ children }: { children: ReactNode }) {
-  const userId = useSession()?.userId ?? null
+/** Wraps a repository so it refuses every call once retired (answers as if the project did not exist). */
+export function retirable(repo: ProjectRepository): { repo: ProjectRepository; retire: () => void } {
+  let live = true
+  const guard =
+    <A extends unknown[], R>(f: (...a: A) => Promise<R>) =>
+    (...a: A): Promise<R> =>
+      live ? f(...a) : Promise.reject(new ProjectError('no-encontrado'))
+  return {
+    repo: {
+      list: guard(repo.list),
+      get: guard(repo.get),
+      create: guard(repo.create),
+      save: guard(repo.save),
+      remove: guard(repo.remove),
+      markWhatsapp: guard(repo.markWhatsapp),
+    },
+    retire: () => void (live = false),
+  }
+}
+
+function UserProjects({ userId, children }: { userId: string | null; children: ReactNode }) {
   // One repository per user: another account never sees the previous one's in-memory projects.
-  const repo = useMemo(() => createProjects({ userId: () => userId }), [userId])
+  const { repo, retire } = useMemo(() => retirable(createProjects({ userId: () => userId })), [userId])
+  // A layout cleanup runs before the children's effect cleanups: the last save of an editor that is going away
+  // never reaches the network with the token of the account that replaced this one.
+  useLayoutEffect(() => retire, [retire])
   return <ProjectsProvider repo={repo}>{children}</ProjectsProvider>
 }
 
 /** Everything under /app goes through here, in this order. The only place that mounts the projects provider. */
 export function Protected({ children }: { children: ReactNode }) {
+  const userId = useSession()?.userId ?? null
+  // Keyed by identity: on a switch from one account to another, lists, documents and dialogs of the first
+  // one leave the screen in the same render instead of waiting for the new account's queries.
   return (
     <RequireVerified>
-      <UserProjects>
+      <UserProjects key={userId ?? ''} userId={userId}>
         <AppShell>{children}</AppShell>
       </UserProjects>
     </RequireVerified>

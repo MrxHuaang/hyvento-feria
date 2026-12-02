@@ -8,8 +8,9 @@ import { createMemoryAuth } from '../features/auth/data/memoryAuth.ts'
 import type { AuthGateway, Session } from '../features/auth/domain/types.ts'
 import { AuthError } from '../features/auth/domain/types.ts'
 import { useLeaveGuard } from '../features/auth/ui/AppShell.tsx'
-import { AuthProvider, useAuth } from '../features/auth/ui/AuthProvider.tsx'
+import { AuthProvider, useAuth, useSession } from '../features/auth/ui/AuthProvider.tsx'
 import { useProjects } from '../features/projects/ui/ProjectsProvider.tsx'
+import type { ProjectRepository } from '../features/projects/domain/repository.ts'
 import { AppRootWith, Protected } from './AppRoot.tsx'
 
 const ana: Session = { userId: 'u-ana', email: 'ana@prueba.co', name: 'Ana', verified: true }
@@ -137,5 +138,70 @@ describe('AppRoot', () => {
     expect(await screen.findByText('google-cancelado')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'consumir' }))
     expect(screen.getByTestId('err')).toHaveTextContent('none')
+  })
+
+  describe('switching accounts without leaving /app', () => {
+    async function twoAccounts() {
+      const auth = createMemoryAuth()
+      for (const e of ['ana@prueba.co', 'bea@prueba.co']) {
+        await auth.signUp(e, 'clave-secreta-1', e)
+        await auth.verifyEmail(new URL(auth.pendingLink(e)!, 'http://x').searchParams.get('token_hash')!)
+      }
+      await auth.signIn('ana@prueba.co', 'clave-secreta-1')
+      return auth
+    }
+
+    it('drops what the previous account had on screen in the same render and retires its repository', async () => {
+      const auth = await twoAccounts()
+      const repos: ProjectRepository[] = []
+      function Page() {
+        // State seeded once per mount, like a loaded list, an open document or a dialog.
+        const [owner] = useState(() => useSessionEmail.current)
+        repos.push(useProjects())
+        return <p>datos de {owner}</p>
+      }
+      const useSessionEmail = { current: '' }
+      function Track() {
+        useSessionEmail.current = useSession()?.email ?? ''
+        return null
+      }
+      inRouter(
+        '/app',
+        <AuthProvider gateway={auth}>
+          <Track />
+          <Route path="/app/*?">
+            <Protected>
+              <Page />
+            </Protected>
+          </Route>
+        </AuthProvider>,
+      )
+      expect(await screen.findByText('datos de ana@prueba.co')).toBeInTheDocument()
+      const first = repos.at(-1)!
+      await act(() => auth.signIn('bea@prueba.co', 'clave-secreta-1').then(() => {}))
+      expect(screen.queryByText('datos de ana@prueba.co')).not.toBeInTheDocument()
+      expect(screen.getByText('datos de bea@prueba.co')).toBeInTheDocument()
+      await expect(first.list()).rejects.toMatchObject({ code: 'no-encontrado' })
+      expect(await repos.at(-1)!.list()).toEqual([])
+    })
+
+    it('ignores an init() answer about an account that an event already replaced', async () => {
+      const auth = createMemoryAuth()
+      let answer: (s: Session) => void = () => {}
+      const slow: AuthGateway = { ...auth, init: () => new Promise((ok) => (answer = (s) => ok({ session: s, returnError: null }))) }
+      function Who() {
+        return <output data-testid="who">{useSession()?.userId ?? 'nadie'}</output>
+      }
+      render(
+        <AuthProvider gateway={slow}>
+          <Who />
+        </AuthProvider>,
+      )
+      await act(() => auth.signInWithGoogle())
+      const google = screen.getByTestId('who').textContent
+      expect(google).not.toBe('nadie')
+      await act(async () => answer(ana))
+      expect(screen.getByTestId('who')).toHaveTextContent(google!)
+    })
   })
 })
