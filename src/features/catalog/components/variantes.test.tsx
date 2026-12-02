@@ -71,4 +71,13 @@ describe('títulos, portadas, barras y asistente', () => {
       expect(c.querySelectorAll('.text-\\[0\\.65em\\]')).toHaveLength(Number(cantidad))
     }
   })
+
+  it('la barra de pestañas clásica o sin estilo conserva el aspecto anterior: sin indicador, insignia ni barra de inicio', () => {
+    for (const props of [{ cantidad: '5', activa: '3' }, { cantidad: '5', activa: '3', estilo: 'clasica' }] as Record<string, string>[]) {
+      const c = html('movil.barra-pestanas', props)
+      expect(c.textContent).toBe('InicioBuscarAvisosPedidosPerfil')
+      expect(c.querySelectorAll('.rounded-full')).toHaveLength(0)
+    }
+    expect(html('movil.barra-pestanas', { cantidad: '5', activa: '3', estilo: 'central' }).textContent).toContain('2')
+  })
 })
