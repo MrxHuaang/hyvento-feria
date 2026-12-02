@@ -101,6 +101,13 @@ Ninguna incumple un criterio de H1. Se dejan para quien corresponda:
 4. **Retraso del diálogo de recuperación (menor).** Tras recargar con un borrador pendiente, el diálogo «Recuperar cambios sin guardar» aparece unos instantes después de la carga; una acción inmediata sobre la página se queda debajo del diálogo. No pierde datos.
 5. **Foco inicial de «Recuperar cambios sin guardar».** Sigue pendiente la observación 2 de H1 (el foco cae en «Descartar»).
 
+### Después de la revisión final (2026-12-02)
+
+- **B1 pasa.** Corregido en `588f8cb`. Medido con Playwright en modo memoria, proyecto de escritorio con las 14 piezas de la biblioteca, `[aria-label=Lienzo] main[data-zone=contenido]`: 1100 px → `scrollWidth` 453, `clientWidth` 453; 320 px → 273/273; 1440 px → 569/569 (panel lateral al lado, 224 px).
+- **Observación 5 corregida** en `dedb6ae`: el foco inicial va a «Recuperar» (y al título en el conflicto); lo cubre `Editor.test.tsx`. Falta confirmarlo con un lector de pantalla en B4.
+- `npm run verify`: 50 archivos, 773 pruebas, en verde. `test:db` y `test:int` no se repitieron (sin Docker).
+- Siguen pendientes de persona: B4, B5 y A1–A9.
+
 ### Cuentas y datos creados
 
 Modo memoria (`h2@example.test` y proyectos de prueba) desaparece al recargar el servidor. En Supabase local, `h2-b9-47849@example.test` y `h2-b8-95178@example.test` con un proyecto «B9»; `npm run db:reset` los elimina.

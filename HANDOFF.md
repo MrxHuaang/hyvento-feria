@@ -6,17 +6,28 @@ Rama `dev`, sin publicar (no hubo `push`). La construcción del plan v3 (`.wigi/
 
 - **H1 pasó** (2026-12-01, commit `f117dc6`); evidencia en `docs/aceptacion.md`.
 - **H2 parcial** (2026-12-02, commit `11540ac`; detalle en `docs/aceptacion.md`): `npm run verify` (50 archivos, 752 pruebas), `npm run test:db` (66) y `npm run test:int` (116) en verde; B2, B3, B6, B7, B8, B9 y B10 pasan; **B1 falla**; B4 y B5 son de persona; A1–A9 no se repasaron.
-- Después de H2 se corrigió la clave repetida de `PaletteEditor` (`b0c4a53`). No hay trabajo a medias ni `git stash`.
+- Después de H2 se corrigió la clave repetida de `PaletteEditor` (`b0c4a53`).
+- **Revisión final** (2026-12-02, `.wigi/revision-final.md`): sus 10 hallazgos `issue` están corregidos, de `f989899` a `5bc6be2`, cada uno con su prueba; `npm run verify` en verde (50 archivos, 773 pruebas). **B1 pasa** al medirlo en el navegador (ver abajo). Las sugerencias 11 (prueba de fronteras) y 12 (recuento redundante de IDs) quedan pendientes. No hay trabajo a medias ni `git stash`.
 - El producto funciona en modo memoria (`VITE_BACKEND=memoria`) y con Supabase local; nada está desplegado ni creado en la nube.
 
 ## Lo que sigue
 
-1. **Corregir B1** y repetir H2 completa. Reproducción: proyecto de escritorio, añadir todas las piezas, editor a 1100 px de ventana: el área principal de la ventana (`[aria-label=Lienzo] main`) mide 229 px y su contenido 278 px, con barra horizontal y textos truncados cuando conviven Panel lateral y Formulario. Primero hay que medir en el navegador qué pieza de `src/features/catalog/components/escritorio/` impone ese ancho mínimo (tabla, kanban o métricas son candidatas) y ajustarla con container queries; el marco está en `src/features/builder/frames/`.
-2. En la nueva pasada de H2: B4 con NVDA o VoiceOver y B5 en un iPhone con Safari y un Android con Chrome (los hace una persona), y repasar A1–A9.
-3. Revisión final del código (no la hizo el constructor) y `push` de `dev` cuando Juan lo decida.
-4. La lista de apertura P1–P12, en el destino real.
+1. **Prueba humana pendiente:** B4 con NVDA o VoiceOver; B5 en un iPhone con Safari y un Android con Chrome (incluye confirmar que la marca de inserción funciona en el Safari más antiguo disponible); repasar A1–A9. Conviene repetir también `npm run test:db` y `npm run test:int` con Docker, que no se corrieron tras estas correcciones.
+2. Comprobar con Google real el retorno al destino guardado (hallazgo 7) y con dos pestañas reales el restablecimiento con cambio de cuenta (hallazgo 1).
+3. Sugerencias 11 y 12 de la revisión final, si Juan las quiere.
+4. `push` de `dev` cuando Juan lo decida, y la lista de apertura P1–P12 en el destino real.
 
-Observaciones menores de H2 (no bloquean): un elemento de la fila de pestañas sobresale del marco a 320 px; el diálogo «Recuperar cambios sin guardar» aparece un instante después de cargar y su foco inicial sigue en «Descartar».
+Lo que se corrigió tras la revisión final:
+
+- **1 · restablecimiento** (`f989899`): `setPassword` usa el token de la recuperación canjeada (`PUT /auth/v1/user`), nunca la sesión compartida entre pestañas.
+- **2 · cambio de cuenta** (`3b86e7e`, `5bc6be2`): la zona protegida se remonta por identidad y el repositorio de la cuenta anterior se retira antes del último guardado del editor; una respuesta de `init()` sobre otra identidad se descarta.
+- **3 y 4 · borradores y foco** (`dedb6ae`): el editor abierto retiene su borrador con Web Locks y las otras pestañas no lo ofrecen; al decidir se relee el borrador y, si cambió, se vuelve a ofrecer; al recuperar, el original se borra solo cuando la copia quedó guardada en el servidor. El modal enfoca «Recuperar» tras `showModal()`; en el conflicto, el título (Intro no elige versión).
+- **5 · proyecto eliminado** (`c89032c`): sin reintentos; la pantalla de proyecto ausente ofrece «Guardarlos como proyecto nuevo», también al volver al enlace.
+- **6 · nombres** (`ba8b370`): los tres campos de nombre escriben al teclear (`LiveNameInput`) y deshacen como un solo paso.
+- **7 · Google** (`4dd64cb`): el destino se guarda con su propia clave y se consume al volver a `/acceso`.
+- **8 · B1** (`588f8cb`): el panel lateral se queda como franja hasta 42rem de marco (también su variante compacta) y la zona de contenido es su propio contenedor. Medido en el navegador con las 14 piezas: contenido 453/453 px a 1100, 273/273 a 320, 569/569 a 1440 (`scrollWidth`/`clientWidth`).
+- **9 · Safari 14** (`418cc88`): sin `findLast`.
+- **10 · historial** (`6ef93f6`): con Navigation API se reanuda el mismo recorrido por su clave y el permiso se libera si no se completa; sin ella, se va a la dirección que alcanzó el recorrido.
 
 ## Lo que Juan tiene que configurar o decidir
 
@@ -56,4 +67,6 @@ Observaciones menores de H2 (no bloquean): un elemento de la fila de pestañas s
 - `connect-src` de la CSP admite `https://*.supabase.co`; conviene estrecharlo al host real al desplegar (`docs/configuracion-nube.md`, sección 6).
 - 27 avisos de oxlint en código heredado de la landing.
 - El fragmento `Armillary` de la landing pesa más de 500 kB (aviso de Vite); no afecta a la app.
+- `memoryProjects` usa `structuredClone` (Safari 15.4+); solo afecta al modo memoria, que no se publica.
+- La prueba de Adelante sin Navigation API (`Editor.test.tsx`) pasa también con el código anterior en jsdom: no discrimina; la prueba con Navigation API sí.
 - **Puertos de Supabase local en Windows:** WinNAT puede reservar el rango que incluye 54321–54324 (`netsh interface ipv4 show excludedportrange protocol=tcp`). Arreglo, como administrador: `net stop winnat` y `net start winnat`; o mover temporalmente los puertos de `supabase/config.jsonc` (sin commitear) y pasar `MAILPIT_URL` a las pruebas de integración.
