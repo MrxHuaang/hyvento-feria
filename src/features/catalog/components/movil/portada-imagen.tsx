@@ -1,6 +1,10 @@
 import { ImageSquare } from '@phosphor-icons/react'
 import { define } from '../../define'
-import { Hatch, btnBlock, btnSoft, eyebrow, muted } from '../../kit'
+import { Hatch, btnBlock, eyebrow, muted } from '../../kit'
+
+/** Secondary action on the soft surface, 44 px tall. Moves to the kit when a second piece needs it. */
+const btnSoft =
+  'flex min-h-11 items-center justify-center bg-[var(--s-soft)] px-5 text-center text-[0.9em] font-semibold text-[var(--s-ink)] [border-radius:var(--s-rb)]'
 
 const name = (s: string) => [...s].slice(0, 20).join('') || 'tu negocio'
 

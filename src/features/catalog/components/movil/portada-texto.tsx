@@ -1,6 +1,6 @@
 import { TextAa } from '@phosphor-icons/react'
 import { define } from '../../define'
-import { btnBlock, muted } from '../../kit'
+import { btnBlock, eyebrow, muted } from '../../kit'
 
 const name = (s: string) => [...s].slice(0, 20).join('') || 'tu negocio'
 const stats = [['4,9', 'Calificación'], ['12 k', 'Clientes'], ['24/7', 'Soporte']]
@@ -33,7 +33,7 @@ export default define({
       return (
         <div className="flex flex-col gap-6 px-4 py-6 text-[var(--s-ink)] @md:px-10 @md:py-10">
           <div className="min-w-0 max-w-md">
-            <p className="text-[0.7em] font-semibold uppercase tracking-[0.12em] text-[var(--s-accent)]">{props.etiqueta}</p>
+            <p className={eyebrow}>{props.etiqueta}</p>
             <p className="site-head mt-1 text-[length:1.75em] leading-tight">{props.titulo}</p>
             <p className={`mt-2 text-[0.9em] leading-relaxed ${muted}`}>{props.texto}</p>
             <span className={`${btnBlock} mt-4`}>{props.boton}</span>
