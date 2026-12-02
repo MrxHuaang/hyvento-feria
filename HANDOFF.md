@@ -2,17 +2,21 @@
 
 ## Dónde estamos
 
-Rama `dev`, sin publicar (no hubo `push`). La construcción del plan v3 (`.wigi/plan/plan.md`, §16 prevalece) tiene todas las tareas T01–T46 hechas (T45 sin borrar archivos, ver abajo); falta cerrar H2.
+Rama `dev`, sin publicar (no hubo `push`). La construcción del plan v3 (`.wigi/plan/plan.md`, §16 prevalece) tiene todas las tareas T01–T46 hechas (T45 sin borrar archivos, ver abajo); H2 quedó parcial.
 
 - **H1 pasó** (2026-12-01, commit `f117dc6`); evidencia en `docs/aceptacion.md`.
-- **H2:** en curso; su resultado queda en `docs/aceptacion.md`.
+- **H2 parcial** (2026-12-02, commit `11540ac`; detalle en `docs/aceptacion.md`): `npm run verify` (50 archivos, 752 pruebas), `npm run test:db` (66) y `npm run test:int` (116) en verde; B2, B3, B6, B7, B8, B9 y B10 pasan; **B1 falla**; B4 y B5 son de persona; A1–A9 no se repasaron.
+- Después de H2 se corrigió la clave repetida de `PaletteEditor` (`b0c4a53`). No hay trabajo a medias ni `git stash`.
 - El producto funciona en modo memoria (`VITE_BACKEND=memoria`) y con Supabase local; nada está desplegado ni creado en la nube.
 
 ## Lo que sigue
 
-1. Cerrar H2 (`docs/aceptacion.md`). B4 (lector de pantalla real) y B5 (iPhone con Safari y Android con Chrome) los tiene que hacer una persona.
-2. Revisión final del código (no la hizo el constructor) y `push` de `dev` cuando Juan lo decida.
-3. La lista de apertura P1–P12, en el destino real.
+1. **Corregir B1** y repetir H2 completa. Reproducción: proyecto de escritorio, añadir todas las piezas, editor a 1100 px de ventana: el área principal de la ventana (`[aria-label=Lienzo] main`) mide 229 px y su contenido 278 px, con barra horizontal y textos truncados cuando conviven Panel lateral y Formulario. Primero hay que medir en el navegador qué pieza de `src/features/catalog/components/escritorio/` impone ese ancho mínimo (tabla, kanban o métricas son candidatas) y ajustarla con container queries; el marco está en `src/features/builder/frames/`.
+2. En la nueva pasada de H2: B4 con NVDA o VoiceOver y B5 en un iPhone con Safari y un Android con Chrome (los hace una persona), y repasar A1–A9.
+3. Revisión final del código (no la hizo el constructor) y `push` de `dev` cuando Juan lo decida.
+4. La lista de apertura P1–P12, en el destino real.
+
+Observaciones menores de H2 (no bloquean): un elemento de la fila de pestañas sobresale del marco a 320 px; el diálogo «Recuperar cambios sin guardar» aparece un instante después de cargar y su foco inicial sigue en «Descartar».
 
 ## Lo que Juan tiene que configurar o decidir
 
