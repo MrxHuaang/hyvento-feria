@@ -394,6 +394,14 @@ textarea.field {
   inset: auto 0 0;
   height: 3px;
 }
+[data-drop-edge='flotante']::after {
+  inset: auto 0.75rem 0.75rem auto;
+  width: 3.5rem;
+  height: 3.5rem;
+  background: none;
+  border-radius: 999px;
+  outline: 3px solid #2f7bff;
+}
 
 .no-scrollbar {
   scrollbar-width: none;

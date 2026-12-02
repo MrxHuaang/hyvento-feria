@@ -60,7 +60,7 @@ const TOOLS: readonly (readonly [BlockAction, string, Icon])[] = [
   ['hide', 'Ocultar', EyeSlash],
   ['remove', 'Eliminar', Trash],
 ]
-const ZONES: readonly Zone[] = ['superior', 'lateral', 'contenido', 'inferior']
+const ZONES: readonly Zone[] = ['superior', 'lateral', 'contenido', 'inferior', 'flotante']
 const shown = (b: Block) => !b.hidden
 
 const blockName = (type: string) => REGISTRY.get(type)?.name ?? 'Componente no disponible'

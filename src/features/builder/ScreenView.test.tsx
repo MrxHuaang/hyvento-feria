@@ -7,7 +7,7 @@ import { ScreenView } from './ScreenView'
 
 const mk = (id: string, zone?: ComponentDef['zone']) =>
   ({ id, zone, platforms: ['web'], fields: [], defaults: () => ({}), Render: ({ props }: { props: Record<string, string> }) => <p>{`${id}:${props.t ?? ''}`}</p> }) as unknown as ComponentDef
-const defs = new Map([mk('t.nav', 'superior'), mk('t.hero'), mk('t.foot', 'inferior'), mk('t.bar', 'superior'), mk('t.side', 'lateral')].map((d) => [d.id, d]))
+const defs = new Map([mk('t.nav', 'superior'), mk('t.hero'), mk('t.foot', 'inferior'), mk('t.bar', 'superior'), mk('t.side', 'lateral'), mk('t.fab', 'flotante')].map((d) => [d.id, d]))
 const resolve = (t: string) => defs.get(t)
 
 const blk = (id: string, type: string, hidden?: boolean): Block => ({ id, type, props: { t: id }, hidden })
@@ -38,6 +38,15 @@ describe('ScreenView', () => {
   it('la zona inferior queda después del contenido aunque esté primera', () => {
     view(mkDoc('web', [blk('f', 't.foot'), blk('h', 't.hero')]))
     expect(before(dom.getByText('t.hero:h'), dom.getByText('t.foot:f'))).toBe(true)
+  })
+
+  it('la zona flotante va sobre el contenido, dentro de su fila y antes de la zona inferior', () => {
+    const { container } = view(mkDoc('movil', [blk('a', 't.fab'), blk('f', 't.foot'), blk('h', 't.hero')]))
+    const float = container.querySelector<HTMLElement>('[data-zone="flotante"]')!
+    expect(float.className).toMatch(/absolute/)
+    expect(float.parentElement).toBe(container.querySelector('[data-zone="contenido"]')!.parentElement)
+    expect(float.parentElement!.className).toMatch(/relative/)
+    expect(before(dom.getByText('t.fab:a'), dom.getByText('t.foot:f'))).toBe(true)
   })
 
   it('pinta dos tipos de la zona superior en orden de lista', () => {

@@ -3,7 +3,7 @@ import type { ComponentType } from 'react'
 import type { Icon } from '@phosphor-icons/react'
 import type { Platform } from '../projects/domain/project'
 
-export type Zone = 'superior' | 'lateral' | 'contenido' | 'inferior'
+export type Zone = 'superior' | 'lateral' | 'contenido' | 'inferior' | 'flotante' // flotante: over the content, bottom right
 export type Category =
   | 'estructura' | 'navegacion' | 'contenido' | 'datos'
   | 'formularios' | 'comercio' | 'comunicacion' | 'personalizado'

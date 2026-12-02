@@ -10,8 +10,8 @@ import { FIXED_ZONES, layout, zoneOf, type Zone } from '../projects/domain/zones
 import { blockAction, lineMark, type BlockAction, type Line } from './Canvas'
 import { layId, parseId } from './dnd/ids'
 
-const TITLES: Record<Zone, string> = { superior: 'Arriba (fijo)', lateral: 'Lateral (fijo)', contenido: 'Contenido', inferior: 'Abajo (fijo)' }
-const ZONES: readonly Zone[] = ['superior', 'lateral', 'contenido', 'inferior']
+const TITLES: Record<Zone, string> = { superior: 'Arriba (fijo)', lateral: 'Lateral (fijo)', contenido: 'Contenido', inferior: 'Abajo (fijo)', flotante: 'Flotante (fijo)' }
+const ZONES: readonly Zone[] = ['superior', 'lateral', 'contenido', 'inferior', 'flotante']
 const tool = 'grid size-8 shrink-0 place-items-center text-mute transition-colors hover:text-bone focus-visible:outline-2 focus-visible:outline-[#2f7bff] disabled:opacity-35 disabled:hover:text-mute'
 
 export function Layers({

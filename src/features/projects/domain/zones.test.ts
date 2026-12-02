@@ -7,6 +7,7 @@ const defs: Record<string, DefSpec> = {
   'escritorio.barra-herramientas': { zone: 'superior', fields: [], defaults: () => ({}) },
   'movil.barra-pestanas': { zone: 'inferior', fields: [], defaults: () => ({}) },
   'web.hero': { fields: [], defaults: () => ({}) },
+  'comun.agente': { zone: 'flotante', fields: [], defaults: () => ({}) },
   'comun.personalizado': { zone: 'contenido', fields: [], defaults: () => ({}) },
 }
 const lookup: Lookup = (t) => defs[t]
@@ -30,6 +31,14 @@ describe('zones', () => {
   it('refuses a second block of the same fixed type, but not repeated content', () => {
     expect(canAdd(screen('movil.barra-pestanas'), 'movil.barra-pestanas', lookup)).toEqual({ ok: false, motivo: 'ya-esta' })
     expect(canAdd(screen('web.hero'), 'web.hero', lookup)).toEqual({ ok: true })
+  })
+
+  it('keeps a floating block in its own fixed zone, appended at its end', () => {
+    const s = screen('web.hero', 'comun.agente')
+    expect(layout(s, lookup).flotante.map((b) => b.type)).toEqual(['comun.agente'])
+    expect(canAdd(s, 'comun.agente', lookup)).toEqual({ ok: false, motivo: 'ya-esta' })
+    const out = insertInZone(screen('web.hero').blocks, newBlock('comun.agente'), 0, lookup)
+    expect(out.map((b) => b.type)).toEqual(['web.hero', 'comun.agente'])
   })
 
   it('refuses unknown types and a full screen', () => {

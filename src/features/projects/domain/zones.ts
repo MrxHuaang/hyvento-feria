@@ -6,7 +6,7 @@
 // in screen-list order), never an index into the whole screen list.
 import { LIMITS, type Block, type Screen } from './project'
 
-export type Zone = 'superior' | 'lateral' | 'contenido' | 'inferior'
+export type Zone = 'superior' | 'lateral' | 'contenido' | 'inferior' | 'flotante'
 
 export interface FieldSpec {
   key: string
@@ -25,7 +25,7 @@ export type Lookup = (type: string) => DefSpec | undefined
 
 export type Motivo = 'ya-esta' | 'limite' | 'desconocido'
 
-export const FIXED_ZONES: readonly Zone[] = ['superior', 'lateral', 'inferior']
+export const FIXED_ZONES: readonly Zone[] = ['superior', 'lateral', 'inferior', 'flotante']
 
 /** Unknown or zone-less types are `contenido`. */
 export function zoneOf(type: string, lookup: Lookup): Zone {
@@ -33,7 +33,7 @@ export function zoneOf(type: string, lookup: Lookup): Zone {
 }
 
 export function layout(screen: Screen, lookup: Lookup): Record<Zone, Block[]> {
-  const out: Record<Zone, Block[]> = { superior: [], lateral: [], contenido: [], inferior: [] }
+  const out: Record<Zone, Block[]> = { superior: [], lateral: [], contenido: [], inferior: [], flotante: [] }
   for (const b of screen.blocks) out[zoneOf(b.type, lookup)].push(b)
   return out
 }

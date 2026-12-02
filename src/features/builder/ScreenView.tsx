@@ -55,7 +55,8 @@ export function ScreenView({
   const side = paint('lateral')
   const main = paint('contenido')
   const bottom = paint('inferior')
-  const empty = !top.length && !side.length && !main.length && !bottom.length
+  const float = paint('flotante')
+  const empty = !top.length && !side.length && !main.length && !bottom.length && !float.length
 
   return (
     <FrameFor doc={doc}>
@@ -67,7 +68,7 @@ export function ScreenView({
         {/* Side panel on the left only when the frame fits both (42rem, frame container query); below, a top
             strip. The content zone is its own container: its blocks pick their wide variants by the room they
             actually get, not by the frame's width (B1: 14 rem of side panel left them ~230 px). */}
-        <div className="flex min-h-0 min-w-0 flex-1 @max-2xl:flex-col">
+        <div className="relative flex min-h-0 min-w-0 flex-1 @max-2xl:flex-col">
           {side.length > 0 && (
             <aside data-zone="lateral" className="w-56 shrink-0 overflow-y-auto @max-2xl:max-h-[40%] @max-2xl:w-full">{side}</aside>
           )}
@@ -78,6 +79,10 @@ export function ScreenView({
               main
             )}
           </main>
+          {/* Floating layer (an assistant button): over the content, above the bottom bar. */}
+          {float.length > 0 && (
+            <div data-zone="flotante" className="absolute right-3 bottom-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-col items-end gap-2">{float}</div>
+          )}
         </div>
         {bottom.length > 0 && <div data-zone="inferior" className="shrink-0">{bottom}</div>}
       </div>
