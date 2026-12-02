@@ -11,7 +11,7 @@ import { REGISTRY, lookup } from '../catalog/registry'
 import { themeVars } from '../catalog/theme'
 import type { Block, ProjectDoc, Screen } from '../projects/domain/project'
 import type { Action } from '../projects/domain/reducer'
-import { canAdd, layout, zoneOf, type Zone } from '../projects/domain/zones'
+import { canAdd, layout, reorderable, zoneOf, type Zone } from '../projects/domain/zones'
 import { blkId, parseId, zoneId } from './dnd/ids'
 import { FrameFor, ScreenView } from './ScreenView'
 import { useBuildAnimation } from './useBuildAnimation'
@@ -121,6 +121,7 @@ export function Canvas({
         block={block}
         screen={screen}
         selected={block.id === selectedId}
+        movable={reorderable(zone, zones[zone].length)}
         line={mark?.[0] === block.id ? mark[1] : undefined}
         onSelect={onSelect}
         onAction={onAction}
@@ -177,6 +178,7 @@ function CanvasBlock({
   block,
   screen,
   selected,
+  movable,
   line,
   onSelect,
   onAction,
@@ -185,6 +187,7 @@ function CanvasBlock({
   block: Block
   screen: Screen
   selected: boolean
+  movable: boolean
   line?: 'antes' | 'despues'
   onSelect: (id: string) => void
   onAction: (action: BlockAction, id: string) => void
@@ -193,7 +196,8 @@ function CanvasBlock({
   const name = blockName(block.type)
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, isDragging } = useSortable({
     id: blkId(block.id),
-    attributes: { roleDescription: 'bloque movible' },
+    disabled: { draggable: !movable }, // droppable stays the zone's (SortableContext)
+    attributes: { roleDescription: movable ? 'bloque movible' : 'bloque' },
   })
   const pick = () => onSelect(block.id)
   // Enter chooses the block; other keys go to the keyboard sensor (Space picks up, arrows move, Space drops).
@@ -221,13 +225,15 @@ function CanvasBlock({
       {selected && (
         // No touch gestures or callout on the bar: its handle drags at once with a mouse, after a long press with a finger.
         <div role="group" aria-label={`Acciones de ${name}`} className="absolute top-1 right-1 z-10 flex touch-none items-stretch select-none [-webkit-touch-callout:none] bg-[#2f7bff] font-sans text-white shadow-[0_6px_18px_rgb(0_0_0/0.35)]">
-          <span
-            {...listeners}
-            title="Arrastrar"
-            className="grid size-8 cursor-grab place-items-center active:cursor-grabbing"
-          >
-            <DotsSixVertical size={16} weight="bold" aria-hidden="true" />
-          </span>
+          {movable && (
+            <span
+              {...listeners}
+              title="Arrastrar"
+              className="grid size-8 cursor-grab place-items-center active:cursor-grabbing"
+            >
+              <DotsSixVertical size={16} weight="bold" aria-hidden="true" />
+            </span>
+          )}
           <span className="hidden max-w-[10rem] items-center truncate px-2 text-[10px] font-semibold tracking-[0.14em] uppercase @sm:flex">{name}</span>
           {TOOLS.map(([kind, label, Glyph]) => {
             const disabled = blockAction(kind, block.id, screen) === null

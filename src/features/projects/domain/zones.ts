@@ -28,6 +28,9 @@ export type Motivo = 'ya-esta' | 'limite' | 'desconocido'
 
 export const FIXED_ZONES: readonly Zone[] = ['superior', 'lateral', 'inferior', 'flotante']
 
+/** Whether a block of `zone` offers a handle and drag: a fixed zone with a single occupant has nowhere to move it. */
+export const reorderable = (zone: Zone, size: number): boolean => !(FIXED_ZONES.includes(zone) && size === 1)
+
 /** Unknown or zone-less types are `contenido`. */
 export function zoneOf(type: string, lookup: Lookup): Zone {
   return lookup(type)?.zone ?? 'contenido'

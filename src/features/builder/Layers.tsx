@@ -6,7 +6,7 @@ import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-
 import { ArrowDown, ArrowUp, DotsSixVertical, Eye, EyeSlash, Trash, type Icon } from '@phosphor-icons/react'
 import { REGISTRY, lookup } from '../catalog/registry'
 import type { Block, Screen } from '../projects/domain/project'
-import { FIXED_ZONES, layout, zoneOf, type Zone } from '../projects/domain/zones'
+import { layout, reorderable, zoneOf, type Zone } from '../projects/domain/zones'
 import { blockAction, lineMark, type BlockAction, type Line } from './Canvas'
 import { layId, parseId } from './dnd/ids'
 
@@ -39,8 +39,7 @@ export function Layers({
     <div className="grid gap-6">
       {shown.map((zone) => {
         const items = groups[zone]
-        // a fixed zone with a single occupant has nothing to reorder
-        const movable = !(FIXED_ZONES.includes(zone) && items.length === 1)
+        const movable = reorderable(zone, items.length)
         return (
           <section key={zone} aria-label={TITLES[zone]}>
             <h3 className="label text-mute">{TITLES[zone]}</h3>
