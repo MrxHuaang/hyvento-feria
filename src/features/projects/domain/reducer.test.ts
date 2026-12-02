@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { LIMITS, newBlock, newProject, parseProject, type ProjectDoc } from './project'
+import { LIMITS, docBytes, fitsToSave, newBlock, newId, newProject, parseProject, type ProjectDoc } from './project'
 import { normalizeDoc, normalizeProps, reduce, type Action } from './reducer'
 import type { DefSpec, Lookup } from './zones'
 
@@ -191,5 +191,40 @@ describe('normalization', () => {
     expect(once.screens[0].blocks[0].props).toEqual({ titulo: '😀'.repeat(10), texto: 'Texto', estilo: 'b' })
     expect(once.screens[0].blocks[1]).toEqual(doc.screens[0].blocks[1])
     expect(parseProject(once).ok).toBe(true)
+  })
+  it('keeps an absent implicit field absent: a project at the save limit opens and saves an edit of the same size', () => {
+    const withStyle: Lookup = (t) =>
+      t === 'movil.barra-pestanas'
+        ? {
+            zone: 'inferior',
+            fields: [{ key: 'cantidad', kind: 'opcion', options: [['4', '4'], ['5', '5']] }, { key: 'estilo', kind: 'opcion', options: [['clasica', 'C'], ['flotante', 'F']], implicit: true }],
+            defaults: () => ({ cantidad: '4', estilo: 'clasica' }),
+          }
+        : lookup(t)
+    const doc = newProject('movil', 'Feria')
+    doc.screens = Array.from({ length: 8 }, (_, i) => ({
+      id: newId(),
+      name: `Pantalla ${i + 1}`,
+      blocks: [newBlock('movil.barra-pestanas', { cantidad: '5' })],
+    }))
+    // fill with custom blocks until the limit is passed, then trim the last one to land exactly on it
+    let last = newBlock('comun.personalizado')
+    for (let i = 0; docBytes(doc) <= LIMITS.saveBytes; i++) {
+      last = newBlock('comun.personalizado', { titulo: 'Bloque', descripcion: 'a'.repeat(600) })
+      doc.screens[i % 8].blocks.push(last)
+    }
+    last.props.descripcion = 'a'.repeat(600 - (docBytes(doc) - LIMITS.saveBytes))
+    expect(docBytes(doc)).toBe(LIMITS.saveBytes)
+
+    const opened = normalizeDoc(deepFreeze(doc), withStyle)
+    expect(opened.screens[0].blocks[0].props).toEqual({ cantidad: '5' })
+    expect(docBytes(opened)).toBe(LIMITS.saveBytes)
+    const edited = reduce(opened, { type: 'rename', name: 'Ferio' }, withStyle).doc
+    expect(edited.name).toBe('Ferio')
+    expect(fitsToSave(edited)).toBe(true)
+    // choosing the style writes it; an invalid one is normalized to the default
+    const styled = reduce(edited, { type: 'setProp', screenId: edited.screens[0].id, id: edited.screens[0].blocks[0].id, key: 'estilo', value: 'flotante' }, withStyle).doc
+    expect(styled.screens[0].blocks[0].props).toEqual({ cantidad: '5', estilo: 'flotante' })
+    expect(normalizeProps('movil.barra-pestanas', { cantidad: '4', estilo: 'zzz' }, withStyle, ctx)).toEqual({ cantidad: '4', estilo: 'clasica' })
   })
 })

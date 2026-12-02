@@ -19,6 +19,7 @@ export default define({
       key: 'estilo',
       label: 'Estilo',
       kind: 'opcion',
+      implicit: true,
       options: [
         ['centrada', 'Centrada con atrás y acción'],
         ['grande', 'Título grande'],
@@ -27,7 +28,7 @@ export default define({
       ],
     },
   ],
-  // `estilo` came later: projects saved before it get 'centrada', the look they had.
+  // `estilo` came later and is implicit: a block without it shows 'centrada', the look it had.
   defaults: ({ projectName }) => ({ titulo: [...projectName].slice(0, 28).join('') || 'Mis pedidos', estilo: 'centrada' }),
   price: 120000,
   days: 1,

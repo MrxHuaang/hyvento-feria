@@ -44,10 +44,11 @@ export default define({
       key: 'estilo',
       label: 'Estilo',
       kind: 'opcion',
+      implicit: true,
       options: [['clasica', 'Clásica con etiquetas'], ['flotante', 'Flotante tipo píldora'], ['central', 'Con botón central']],
     },
   ],
-  // `estilo` came later: projects saved before it get 'clasica', the look they had.
+  // `estilo` came later and is implicit: a block without it shows 'clasica', the look it had.
   defaults: () => ({ cantidad: '4', activa: '1', estilo: 'clasica' }),
   price: 150000,
   days: 1,

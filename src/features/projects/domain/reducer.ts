@@ -34,13 +34,15 @@ function fieldValue(f: FieldSpec, v: unknown, fallback: string): string {
   return clip(cleanText(v), maxOf(f))
 }
 
-/** Known type: only declared keys, cleaned and clipped, unlisted option -> default, missing -> default. Retired type: untouched. */
+/** Known type: only declared keys, cleaned and clipped, unlisted option -> default, missing -> default
+ *  (missing implicit field -> still missing). Retired type: untouched. */
 export function normalizeProps(type: string, props: Record<string, string>, lookup: Lookup, ctx: { projectName: string }): Record<string, string> {
   const def = lookup(type)
   if (!def) return props
   const defaults = def.defaults(ctx)
   const out: Record<string, string> = {}
   for (const f of def.fields) {
+    if (f.implicit && props[f.key] === undefined) continue
     const dflt = f.kind === 'opcion' ? (f.options?.some(([o]) => o === defaults[f.key]) ? defaults[f.key] : (f.options?.[0]?.[0] ?? '')) : clip(cleanText(defaults[f.key] ?? ''), maxOf(f))
     out[f.key] = fieldValue(f, props[f.key], dflt)
   }

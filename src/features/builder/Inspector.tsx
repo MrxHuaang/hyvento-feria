@@ -57,7 +57,7 @@ export function Inspector({
       )}
       <div className="mt-6 grid gap-5">
         {def?.fields.map((f) => (
-          <FieldControl key={`${block.id}:${f.key}`} field={f} value={block.props[f.key] ?? ''} onChange={(v) => onProp(block.id, f.key, v)} />
+          <FieldControl key={`${block.id}:${f.key}`} field={f} value={block.props[f.key] ?? (f.implicit ? def.defaults({ projectName: '' })[f.key] : '') ?? ''} onChange={(v) => onProp(block.id, f.key, v)} />
         ))}
       </div>
     </div>

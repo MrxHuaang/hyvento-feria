@@ -14,6 +14,9 @@ export interface Field {
   kind: 'texto' | 'parrafo' | 'opcion'
   options?: readonly (readonly [value: string, label: string])[]
   max?: number // default 120 (texto) or 600 (parrafo); never more than 600
+  // Field added after projects were saved: normalizing never writes it, so opening an old project does not
+  // grow it; Render and the inspector read an absent value as the default.
+  implicit?: boolean
 }
 
 export interface ComponentDef {

@@ -13,6 +13,7 @@ export interface FieldSpec {
   kind: 'texto' | 'parrafo' | 'opcion'
   options?: readonly (readonly [string, string])[]
   max?: number
+  implicit?: boolean // added after projects were saved: absent stays absent and reads as the default
 }
 
 export interface DefSpec {
