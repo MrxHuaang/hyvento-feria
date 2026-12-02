@@ -1,5 +1,5 @@
 // Sample projects the landing showcase paints (plan.md §9.7). Fixed ids keep the render deterministic.
-// Only the initial catalog set is used, so the samples do not depend on pieces added later.
+// The phone sample also shows the large title bar and the floating assistant (samples.test checks every type exists).
 import type { Block, ProjectDoc } from '../projects/domain/project'
 
 // Constant UUID v4 shaped ids: the counter is the only variable part.
@@ -63,9 +63,10 @@ const movil: ProjectDoc = {
       id: id(21),
       name: 'Turnos',
       blocks: [
-        block(22, 'movil.barra-superior', { titulo: 'Turnos Barbería Norte' }),
+        block(22, 'movil.barra-superior', { titulo: 'Tus turnos', estilo: 'grande' }),
         block(23, 'movil.lista', { encabezado: 'Tus turnos y pedidos', detalle: 'Corte y barba, hoy 4:30 p. m.' }),
-        block(24, 'movil.barra-pestanas', { cantidad: '4', activa: '2' }),
+        block(24, 'movil.barra-pestanas', { cantidad: '4', activa: '2', estilo: 'clasica' }),
+        block(25, 'comun.agente', { variante: 'saludo', nombre: 'Barbería Norte', saludo: '¿Agendamos tu próximo corte?' }),
       ],
     },
   ],
