@@ -107,7 +107,7 @@ Lo verifica una sola prueba: `src/test/boundaries.test.ts`.
 ## Supabase local
 
 - **Configuración:** `supabase/config.jsonc` (el formato que genera `npx supabase init` de la 3.5.0; no se convierte a TOML). Plantillas de correo en `supabase/templates/`.
-- **Puertos:** API `54321`, base de datos `54322`, Mailpit `54324`.
+- **Puertos:** API `54321`, base de datos `54322`, Mailpit `54324`. En Windows, WinNAT puede reservarlos (`netsh interface ipv4 show excludedportrange protocol=tcp`); ver «Deuda conocida» en `HANDOFF.md`. Si se mueven en local, no se commitea y las pruebas de integración necesitan `MAILPIT_URL`.
 - **Arranque:** Docker Desktop encendido y `npm run db:start`; imprime la URL y la clave publicable (`npx supabase status -o env` las vuelve a mostrar). Cópialas a `.env.local` como `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` (ver `.env.example`).
 - **Correos:** no salen a internet; se leen en http://127.0.0.1:54324 (Mailpit).
 - **Pruebas de integración** (`npm run test:int`): toman la URL y las claves de `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` y `SUPABASE_SECRET_KEY`, o de `npx supabase status -o env` si no están definidas.
