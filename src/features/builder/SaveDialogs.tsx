@@ -1,6 +1,7 @@
 // The editor's save decisions (plan.md §9.4, §16.3): drafts found on open, a save conflict, and leaving
 // with unsaved changes. Nothing is overwritten or dropped without an explicit choice.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useLocation } from 'wouter'
 import { useLeaveGuard } from '../auth/ui/AppShell'
 import { lookup } from '../catalog/registry'
 import type { Project, ProjectDoc } from '../projects/domain/project'
@@ -155,6 +156,7 @@ function LeaveDialog({ flush, sinRespaldo, unsaved, conflict }: { flush: () => P
   const [asking, setAsking] = useState<((leave: boolean) => void) | null>(null)
   const [busy, setBusy] = useState(false)
   const leaving = useRef(false)
+  const [, navigate] = useLocation()
 
   const check = useCallback(async () => (await flush()) || new Promise<boolean>((ok) => setAsking(() => ok)), [flush])
   useLeaveGuard(check)
@@ -162,37 +164,48 @@ function LeaveDialog({ flush, sinRespaldo, unsaved, conflict }: { flush: () => P
   const guardBack = sinRespaldo && unsaved
   useEffect(() => {
     if (!guardBack) return
-    const ask = () =>
-      setAsking(() => (leave: boolean) => {
-        if (!leave) return
-        leaving.current = true
-        history.back()
-      })
+    const ask = (resume: () => void) => setAsking(() => (leave: boolean) => leave && resume())
     // Navigation API: the traversal is cancelled before the URL changes, so the router never sees it.
-    // (In browsers the router's popstate listener runs first and unmounts the editor.) Cross-document or
-    // non-cancelable traversals fall to beforeunload.
-    const nav = (globalThis as { navigation?: EventTarget }).navigation
+    // (In browsers the router's popstate listener runs first and unmounts the editor.) Leaving resumes that
+    // same traversal (Back, Forward or several steps) by its entry key. Cross-document or non-cancelable
+    // traversals fall to beforeunload.
+    const nav = (globalThis as { navigation?: EventTarget & { traverseTo(key: string): { finished: Promise<unknown> } } }).navigation
     if (nav) {
       const onNavigate = (e: Event) => {
-        const n = e as Event & { navigationType?: string }
-        if (leaving.current || n.navigationType !== 'traverse' || !n.cancelable) return
+        const n = e as Event & { navigationType?: string; destination?: { key?: string } }
+        const key = n.destination?.key
+        if (leaving.current || n.navigationType !== 'traverse' || !n.cancelable || !key) return
         n.preventDefault()
-        ask()
+        ask(() => {
+          leaving.current = true
+          // Released when the traversal ends, also when it does not complete, so the guard keeps working.
+          let done: Promise<unknown>
+          try {
+            done = nav.traverseTo(key).finished
+          } catch (err) {
+            done = Promise.reject(err)
+          }
+          done.then(
+            () => (leaving.current = false),
+            () => (leaving.current = false),
+          )
+        })
       }
       nav.addEventListener('navigate', onNavigate)
       return () => nav.removeEventListener('navigate', onNavigate)
     }
     // Without it (older browsers, jsdom): restore the editor's URL on popstate, before the route re-renders.
+    // The direction is unknown, so leaving goes to the address the traversal reached, as a new entry.
     const here = location.href
     const state: unknown = history.state
     const onPop = () => {
-      if (leaving.current) return
+      const target = location.pathname + location.search + location.hash
       history.pushState(state, '', here)
-      ask()
+      ask(() => navigate(target))
     }
     addEventListener('popstate', onPop, true)
     return () => removeEventListener('popstate', onPop, true)
-  }, [guardBack])
+  }, [guardBack, navigate])
 
   useEffect(() => {
     if (!unsaved) return

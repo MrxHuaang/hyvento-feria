@@ -548,6 +548,54 @@ describe('Editor · guardado automático', () => {
       expect(location.pathname).toBe('/app')
     })
 
+    it('sin Navigation API, Adelante con cambios sin respaldo va a la página de adelante al confirmar (no hacia atrás)', async () => {
+      blockLocalStorage()
+      const { r, p } = await create('movil')
+      history.replaceState(null, '', '/inicio-de-la-prueba')
+      history.pushState(null, '', `/app/p/${p.id}`)
+      history.pushState(null, '', '/app')
+      history.back()
+      await waitFor(() => expect(location.pathname).toBe(`/app/p/${p.id}`))
+      render(
+        <AuthProvider gateway={verified()}>
+          <ProjectsProvider repo={r}>{routes}</ProjectsProvider>
+        </AuthProvider>,
+      )
+      await screen.findByRole('region', { name: 'Lienzo' })
+      await user.click(card('Lista'))
+      history.forward()
+      await dialog('No pudimos guardar tus cambios')
+      expect(location.pathname).toBe(`/app/p/${p.id}`)
+      await user.click(screen.getByRole('button', { name: 'Salir y perder los cambios' }))
+      expect(await screen.findByText('Lista de proyectos')).toBeInTheDocument()
+      expect(location.pathname).toBe('/app')
+    })
+
+    it('con Navigation API reanuda el mismo recorrido por su clave y, si no se completa, la guarda sigue activa', async () => {
+      blockLocalStorage()
+      const nav = Object.assign(new EventTarget(), { traverseTo: vi.fn(() => ({ finished: Promise.reject(new Error('abortado')) })) })
+      vi.stubGlobal('navigation', nav)
+      const traverse = (key: string) => {
+        const e = Object.assign(new Event('navigate', { cancelable: true }), { navigationType: 'traverse', destination: { key } })
+        nav.dispatchEvent(e)
+        return e
+      }
+      try {
+        const { r, p } = await create('movil')
+        mountInBrowser(p.id, r)
+        await screen.findByRole('region', { name: 'Lienzo' })
+        await user.click(card('Lista'))
+        expect(traverse('adelante').defaultPrevented).toBe(true)
+        await user.click(await screen.findByRole('button', { name: 'Salir y perder los cambios' }))
+        expect(nav.traverseTo).toHaveBeenCalledWith('adelante')
+        await act(async () => {})
+        expect(traverse('otra').defaultPrevented).toBe(true) // the traversal failed: the guard asks again
+        expect(await dialog('No pudimos guardar tus cambios')).toBeInTheDocument()
+      } finally {
+        vi.unstubAllGlobals()
+      }
+    })
+
     it('con respaldo local Atrás sale y al volver al proyecto se ofrece recuperar', async () => {
       const { r, p } = await create('movil')
       mountInBrowser(p.id, flaky(r).repo)
