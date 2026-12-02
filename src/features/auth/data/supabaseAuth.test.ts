@@ -163,3 +163,30 @@ describe('supabaseAuth: session', () => {
     expect(signOut).not.toHaveBeenCalled()
   })
 })
+
+describe('supabaseAuth: password recovery', () => {
+  it('sets the password with the redeemed token, not with the session another tab may have replaced', async () => {
+    const updateUser = vi.fn()
+    const f = fakeClient({ verifyOtp: async () => ({ data: { user: USER, session: { access_token: 'tok-ana' } }, error: null }), updateUser })
+    await f.gateway.redeemRecovery('hash')
+    fetchMock.mockResolvedValue(json(USER))
+    expect(await f.gateway.setPassword('nueva-clave-99')).toEqual(SESSION)
+    expect(updateUser).not.toHaveBeenCalled()
+    const [input, init] = fetchMock.mock.calls[0]
+    expect(pathOf(input)).toBe('/auth/v1/user')
+    expect(init).toMatchObject({ method: 'PUT', headers: { Authorization: 'Bearer tok-ana', apikey: KEY } })
+    expect(JSON.parse(String(init?.body))).toEqual({ password: 'nueva-clave-99' })
+  })
+
+  it('maps the answers: expired token, weak password, no redeemed link', async () => {
+    const f = fakeClient({ verifyOtp: async () => ({ data: { user: USER, session: { access_token: 't' } }, error: null }) })
+    await expect(f.gateway.setPassword('nueva-clave-99')).rejects.toMatchObject({ code: 'enlace-vencido' })
+    await f.gateway.redeemRecovery('hash')
+    fetchMock.mockResolvedValueOnce(json({ error_code: 'weak_password', msg: 'weak' }, 422))
+    await expect(f.gateway.setPassword('abc')).rejects.toMatchObject({ code: 'contrasena-debil' })
+    fetchMock.mockResolvedValueOnce(json({ msg: 'expired' }, 401))
+    await expect(f.gateway.setPassword('nueva-clave-99')).rejects.toMatchObject({ code: 'enlace-vencido' })
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+    await expect(f.gateway.setPassword('nueva-clave-99')).rejects.toMatchObject({ code: 'red' })
+  })
+})

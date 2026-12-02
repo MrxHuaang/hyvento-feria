@@ -60,6 +60,28 @@ describe('memoryAuth', () => {
     expect(await a.signIn('ana@correo.test', 'nueva-clave-99')).toMatchObject({ verified: true })
   })
 
+  it('changes the password of the redeemed account even if another one signs in between', async () => {
+    const a = createMemoryAuth()
+    for (const e of ['ana@correo.test', 'bea@correo.test']) {
+      await a.signUp(e, PW, e)
+      await a.verifyEmail(tokenOf(a.pendingLink(e)))
+    }
+    await a.signOut()
+    await a.requestPasswordReset('ana@correo.test')
+    await a.redeemRecovery(tokenOf(a.pendingLink('ana@correo.test')))
+    await a.signIn('bea@correo.test', PW) // another tab
+    expect(await a.setPassword('nueva-clave-99')).toMatchObject({ email: 'ana@correo.test' })
+    await a.signOut()
+    expect(await a.signIn('bea@correo.test', PW)).toMatchObject({ email: 'bea@correo.test' })
+    expect(await a.signIn('ana@correo.test', 'nueva-clave-99')).toMatchObject({ email: 'ana@correo.test' })
+  })
+
+  it('refuses setPassword without a redeemed recovery', async () => {
+    const a = createMemoryAuth()
+    await a.signInWithGoogle()
+    await expect(a.setPassword('nueva-clave-99')).rejects.toMatchObject({ code: 'enlace-vencido' })
+  })
+
   it('google and signOut', async () => {
     const a = createMemoryAuth()
     await a.signInWithGoogle()
@@ -95,6 +117,8 @@ describe('memoryAuth', () => {
     await a.verifyEmail(tokenOf(a.pendingLink('ana@correo.test')))
     await a.signOut()
     await a.signIn('ana@correo.test', PW)
+    await a.requestPasswordReset('ana@correo.test')
+    await a.redeemRecovery(tokenOf(a.pendingLink('ana@correo.test')))
     await a.setPassword('nueva-clave-99')
     const dump = JSON.stringify({ ...sessionStorage }) + JSON.stringify({ ...localStorage })
     expect(dump).not.toContain(PW)

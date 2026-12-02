@@ -51,6 +51,9 @@ function takeReturnError(): AuthErrorCode | null {
 export function createSupabaseAuth(opts: SupabaseAuthOptions): AuthGateway {
   let client: SupabaseClient | undefined
   let returnError: AuthErrorCode | null = null
+  // Access token of the account the recovery link was redeemed for. setPassword uses it, never the
+  // shared session: another tab may sign in as someone else between both steps.
+  let recoveryToken: string | null = null
 
   // The OAuth error is read before the client exists: its URL detection would otherwise consume it.
   const auth = () => {
@@ -71,6 +74,7 @@ export function createSupabaseAuth(opts: SupabaseAuthOptions): AuthGateway {
     const { data, error } = await auth().verifyOtp({ token_hash, type })
     if (error) throw toAuthError(error)
     if (!data.user) throw new AuthError('desconocido')
+    if (type === 'recovery') recoveryToken = data.session?.access_token ?? null
     return toSession(data.user)
   }
 
@@ -149,9 +153,19 @@ export function createSupabaseAuth(opts: SupabaseAuthOptions): AuthGateway {
     },
 
     async setPassword(newPassword) {
-      const { data, error } = await auth().updateUser({ password: newPassword })
-      if (error) throw isAuthSessionMissingError(error) ? new AuthError('enlace-vencido') : toAuthError(error)
-      return toSession(data.user)
+      if (!recoveryToken) throw new AuthError('enlace-vencido')
+      const res = await fetch(`${opts.url}/auth/v1/user`, {
+        method: 'PUT',
+        headers: { apikey: opts.key, Authorization: `Bearer ${recoveryToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: newPassword }),
+      }).catch((e: unknown) => {
+        throw toAuthError(e)
+      })
+      const body = (await res.json().catch(() => ({}))) as Record<string, unknown>
+      if (res.status === 401 || res.status === 403) throw new AuthError('enlace-vencido')
+      if (!res.ok) throw toAuthError({ code: body.error_code ?? body.code, status: res.status, message: body.msg ?? body.message })
+      recoveryToken = null
+      return toSession(body as unknown as User)
     },
 
     async signOut() {

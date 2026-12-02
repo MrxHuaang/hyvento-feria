@@ -30,6 +30,7 @@ export function createMemoryAuth(opts: MemoryAuthOptions = {}): MemoryAuth {
   const users = new Map<string, User>()
   const tokens = new Map<string, Token>()
   const listeners = new Set<(s: Session | null) => void>()
+  let recovered: User | null = null // the account setPassword changes, whatever the session says later
 
   const toSession = (u: User): Session => ({ userId: u.id, email: u.email, name: u.name, verified: u.verified })
   const readSession = (): Session | null => {
@@ -64,10 +65,6 @@ export function createMemoryAuth(opts: MemoryAuthOptions = {}): MemoryAuth {
     const s = toSession(user)
     setSession(s)
     return user
-  }
-  const currentUser = (): User | undefined => {
-    const s = readSession()
-    return s ? users.get(norm(s.email)) : undefined
   }
 
   return {
@@ -120,13 +117,14 @@ export function createMemoryAuth(opts: MemoryAuthOptions = {}): MemoryAuth {
       if (users.has(key)) issue(key, 'recovery')
     },
     async redeemRecovery(tokenHash) {
-      redeem(tokenHash)
+      recovered = redeem(tokenHash)
     },
     async setPassword(newPassword) {
-      const user = currentUser()
+      const user = recovered
       if (!user) throw new AuthError('enlace-vencido')
       if (newPassword.length < 8) throw new AuthError('contrasena-debil')
       user.password = newPassword
+      recovered = null
       return toSession(user)
     },
     async signOut() {
