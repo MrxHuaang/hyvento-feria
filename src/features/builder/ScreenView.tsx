@@ -64,7 +64,8 @@ export function ScreenView({
         style={{ ...themeVars(doc), background: 'var(--s-bg)', color: 'var(--s-ink)', fontFamily: 'var(--s-body)' }}
         className={`flex h-full min-h-0 min-w-0 flex-col ${className}`}
       >
-        {top.length > 0 && <div data-zone="superior" className="shrink-0">{top}</div>}
+        {/* Stacked over the content row: a transparent top bar lies over the cover and must take the click there. */}
+        {top.length > 0 && <div data-zone="superior" className="relative z-10 shrink-0">{top}</div>}
         {/* Side panel on the left only when the frame fits both (42rem, frame container query); below, a top
             strip. The content zone is its own container: its blocks pick their wide variants by the room they
             actually get, not by the frame's width (B1: 14 rem of side panel left them ~230 px). */}
