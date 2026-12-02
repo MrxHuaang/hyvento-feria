@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
-import { reducedMotion, touchDevice } from '../lib/scroll'
+import { reducedMotion, touchDevice } from '../shared/lib/motion'
 
 const CREAM = 0xf3ead8
 

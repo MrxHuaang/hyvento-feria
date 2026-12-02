@@ -335,6 +335,108 @@ textarea.field {
   min-height: 0;
 }
 
+/* Editor below 1024 px (plan.md §9.2): 44 px touch targets and 16 px fields, so iOS does not zoom on focus.
+   The painted preview is inert and keeps its own sizes. */
+@media (width < 64rem) {
+  .editor-touch button:not([inert] *) {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+  .editor-touch :is(input:not([type='range'], [type='checkbox'], [type='radio'], [type='color']), textarea):not([inert] *) {
+    min-height: 2.75rem;
+    font-size: max(16px, 1em);
+  }
+}
+
+/* Drag and drop in the editor (plan.md §9.3): the insertion line on the block (or Capas row) it goes
+   before or after, and the edge of the content area when the target zone shows no block yet. */
+[data-line]::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  z-index: 20;
+  height: 3px;
+  background: #2f7bff;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.55);
+  pointer-events: none;
+}
+[data-line='antes']::before {
+  top: 0;
+}
+[data-line='despues']::before {
+  bottom: 0;
+}
+[data-drop-edge] {
+  position: relative;
+}
+[data-drop-edge]::after {
+  content: '';
+  position: absolute;
+  z-index: 20;
+  background: #2f7bff;
+  pointer-events: none;
+}
+[data-drop-edge='contenido']::after {
+  inset: 0;
+  background: none;
+  outline: 3px solid #2f7bff;
+  outline-offset: -3px;
+}
+[data-drop-edge='superior']::after {
+  inset: 0 0 auto;
+  height: 3px;
+}
+[data-drop-edge='lateral']::after {
+  inset: 0 auto 0 0;
+  width: 3px;
+}
+[data-drop-edge='inferior']::after {
+  inset: auto 0 0;
+  height: 3px;
+}
+[data-drop-edge='flotante']::after {
+  inset: auto 0.75rem 0.75rem auto;
+  width: 3.5rem;
+  height: 3.5rem;
+  background: none;
+  border-radius: 999px;
+  outline: 3px solid #2f7bff;
+}
+
+/* Scrollbars: a thin rail in the page's palette; inside a mockup (.site, builder [data-zone])
+   it takes the project's own colours. Standard props for Chrome/Firefox,
+   ::-webkit-scrollbar for Safari. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(244 235 217 / 0.28) transparent;
+}
+.site,
+.site *,
+[data-zone],
+[data-zone] * {
+  scrollbar-color: color-mix(in srgb, var(--s-ink) 22%, transparent) transparent;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(244 235 217 / 0.28);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(244 235 217 / 0.45);
+}
+.site ::-webkit-scrollbar-thumb,
+.site::-webkit-scrollbar-thumb,
+[data-zone]::-webkit-scrollbar-thumb,
+[data-zone] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--s-ink) 22%, transparent);
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }

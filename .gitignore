@@ -30,3 +30,11 @@ dist-ssr
 
 .vercel
 .env*
+
+# Workflows
+.wigi/
+!.env.example
+supabase/.env
+
+# Browser automation artefacts
+.playwright-mcp/

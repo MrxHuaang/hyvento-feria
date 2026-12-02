@@ -3,7 +3,7 @@ import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import { ArrowUpRight } from '@phosphor-icons/react'
 import { Drape, Woodcut, ink } from './Art'
-import { goTo, lenis, reducedMotion } from '../lib/scroll'
+import { lenis, reducedMotion } from '../lib/scroll'
 
 /* ------------------------------------------------------------ Scrollbar */
 
@@ -127,9 +127,9 @@ export function Footer() {
       <div className="relative grid gap-12 lg:grid-cols-[1.3fr_1fr_1fr_0.8fr]">
         <div className="foot-in">
           <p className="deco max-w-[14ch] text-[clamp(2rem,3.6vw,3.4rem)] normal-case">Tu negocio ya tiene página. Falta que la veas.</p>
-          <button type="button" className="btn btn-solid mt-8" onClick={() => goTo('#estudio')}>
-            Armar mi página
-          </button>
+          <a href="/app" className="btn btn-solid mt-8">
+            Crear mi proyecto
+          </a>
         </div>
         <div className="foot-in text-[15px] leading-relaxed">
           <p className="mb-3 text-mute">Grupo 18</p>
