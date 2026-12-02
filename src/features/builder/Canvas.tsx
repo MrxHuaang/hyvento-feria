@@ -212,6 +212,7 @@ function CanvasBlock({
         ref={setActivatorNodeRef}
         {...attributes}
         {...listeners}
+        aria-disabled={undefined} // dnd-kit marks it when dragging is off; selecting still works
         aria-label={name}
         aria-pressed={selected}
         onClick={pick}
