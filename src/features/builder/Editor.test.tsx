@@ -859,3 +859,43 @@ describe('Editor · deshacer y rehacer', () => {
     expect(await blocksOf(r, id)).toEqual([])
   })
 })
+
+describe('Editor · formato anterior y asistente', () => {
+  it('un proyecto guardado antes de los estilos de barra se abre sin guardar nada y el inspector muestra el estilo por defecto', async () => {
+    const viejo = [newBlock('movil.barra-superior', { titulo: 'Pedidos' }), newBlock('movil.barra-pestanas', { cantidad: '4', activa: '1' })]
+    const { r, id } = await open('movil', viejo)
+    await wait(SAVE_DELAY * 2)
+    expect(screen.queryByText('Guardando…')).toBeNull()
+    expect((await r.get(id)).doc.screens[0].blocks.map((b) => b.props)).toEqual([{ titulo: 'Pedidos' }, { cantidad: '4', activa: '1' }])
+    await user.click(canvas().getByRole('button', { name: 'Barra de pestañas' }))
+    expect(screen.getByRole('radio', { name: 'Clásica con etiquetas' })).toHaveAttribute('aria-checked', 'true')
+    await user.click(canvas().getByRole('button', { name: 'Barra superior' }))
+    expect(screen.getByRole('radio', { name: 'Centrada con atrás y acción' })).toHaveAttribute('aria-checked', 'true')
+  })
+
+  it('el asistente se añade, se elige sin asa, se oculta, impide un segundo y se elimina desde Capas', async () => {
+    const { r, id } = await open('movil', [newBlock('movil.lista')])
+    await user.click(card('Botón de asistente'))
+    const fab = canvas().getByRole('button', { name: 'Botón de asistente' })
+    expect(fab).toHaveAttribute('aria-pressed', 'true')
+    expect(fab).toHaveAttribute('aria-roledescription', 'bloque')
+    expect(fab).not.toHaveAttribute('aria-disabled')
+    expect(status()).toHaveTextContent('Se añadió «Botón de asistente»')
+    const bar = canvas().getByRole('group', { name: 'Acciones de Botón de asistente' })
+    expect(within(bar).queryByTitle('Arrastrar')).toBeNull()
+
+    await user.click(within(bar).getByRole('button', { name: 'Ocultar' }))
+    expect(canvas().queryByRole('button', { name: 'Botón de asistente' })).toBeNull()
+    expect(card('Botón de asistente')).toHaveAttribute('aria-disabled', 'true') // hidden still counts
+    await user.click(card('Botón de asistente'))
+    await wait(SAVE_DELAY)
+    expect((await r.get(id)).doc.screens[0].blocks.filter((b) => b.type === 'comun.agente')).toHaveLength(1)
+
+    await user.click(screen.getByRole('tab', { name: 'Capas' }))
+    expect(screen.queryByRole('button', { name: 'Mover Botón de asistente' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Eliminar Botón de asistente' }))
+    await wait(SAVE_DELAY)
+    expect((await r.get(id)).doc.screens[0].blocks.map((b) => b.type)).toEqual(['movil.lista'])
+    expect(card('Botón de asistente')).not.toHaveAttribute('aria-disabled', 'true')
+  })
+})
