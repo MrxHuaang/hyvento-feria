@@ -68,10 +68,11 @@ npm run dev
 
 Un componente es un solo archivo; el registro lo descubre solo.
 
-1. Crea `src/features/catalog/components/<web|escritorio|movil|comun>/<id>.tsx` con `export default define({ ... })`: `id`, `platforms`, `category`, `zone` si es fija, `name`, `hint`, `icon`, `fields` (de 1 a 6, cada texto con `max` ≤ 600), `defaults`, `price`, `days` y `Render`.
+1. Crea `src/features/catalog/components/<web|escritorio|movil|comun>/<id>.tsx` con `export default define({ ... })`: `id`, `platforms`, `category`, `zone` si es fija (`superior`, `lateral`, `inferior` o `flotante`, la esquina inferior derecha sobre el contenido), `name`, `hint`, `icon`, `fields` (de 1 a 6, cada texto con `max` ≤ 600), `defaults`, `price`, `days` y `Render`.
 2. Píntalo con el kit (`src/features/catalog/kit.tsx`) y solo variables `--s-*`: sin colores literales, sin fotos remotas y sin controles reales (`button`, `a`, `input`…). Es una maqueta.
 3. El texto de los campos se pinta solo como texto; nunca llega a `href`, `src`, `style` ni `class`.
 4. `npm test`: `registry.test.tsx` comprueba ids únicos, la pasada hostil y la prohibición de controles.
+5. Para un estilo nuevo en un componente existente, añade un campo `opcion` cuyo valor por defecto reproduzca el aspecto anterior: los proyectos guardados sin ese campo lo reciben de `defaults` y se ven igual.
 
 Usa `src/features/catalog/components/movil/lista.tsx` como referencia.
 

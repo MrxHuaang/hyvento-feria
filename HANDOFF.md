@@ -8,6 +8,7 @@ Rama `dev`, sin publicar (no hubo `push`). La construcción del plan v3 (`.wigi/
 - **H2 parcial** (2026-12-02, commit `11540ac`; detalle en `docs/aceptacion.md`): `npm run verify` (50 archivos, 752 pruebas), `npm run test:db` (66) y `npm run test:int` (116) en verde; B2, B3, B6, B7, B8, B9 y B10 pasan; **B1 falla**; B4 y B5 son de persona; A1–A9 no se repasaron.
 - Después de H2 se corrigió la clave repetida de `PaletteEditor` (`b0c4a53`).
 - **Revisión final** (2026-12-02, `.wigi/revision-final.md`): sus 10 hallazgos `issue` están corregidos, de `f989899` a `5bc6be2`, cada uno con su prueba; `npm run verify` en verde (50 archivos, 773 pruebas). **B1 pasa** al medirlo en el navegador (ver abajo). Las sugerencias 11 (prueba de fronteras) y 12 (recuento redundante de IDs) quedan pendientes. No hay trabajo a medias ni `git stash`.
+- **Catálogo móvil ampliado** (2026-12-02, de `f985e2a` a `b5721b5` y la vitrina): 12 componentes móviles pulidos (retícula de 8 pt, objetivos de 44 px, estados visibles; mismos ids, campos y precios); nuevos `comun.titulo`, `movil.portada-imagen`, `movil.portada-texto`, `movil.portada-carrusel`, `movil.portada-buscador` y `comun.agente` (botón de asistente, maqueta sin IA); estilos nuevos en `movil.barra-superior` (centrada, grande, buscador, transparente) y `movil.barra-pestanas` (clásica, flotante, central). Zona nueva `flotante` (solo en el código: el documento no guarda zonas, sin migración). `npm run verify` en verde (51 archivos, 849 pruebas). Revisado a ojo en el marco móvil con Playwright; el arrastre y la selección del asistente en el lienzo real no se probaron a mano.
 - El producto funciona en modo memoria (`VITE_BACKEND=memoria`) y con Supabase local; nada está desplegado ni creado en la nube.
 
 ## Lo que sigue
@@ -15,6 +16,7 @@ Rama `dev`, sin publicar (no hubo `push`). La construcción del plan v3 (`.wigi/
 1. **Prueba humana pendiente:** B4 con NVDA o VoiceOver; B5 en un iPhone con Safari y un Android con Chrome (incluye confirmar que la marca de inserción funciona en el Safari más antiguo disponible); repasar A1–A9. Conviene repetir también `npm run test:db` y `npm run test:int` con Docker, que no se corrieron tras estas correcciones.
 2. Comprobar con Google real el retorno al destino guardado (hallazgo 7) y con dos pestañas reales el restablecimiento con cambio de cuenta (hallazgo 1).
 3. Sugerencias 11 y 12 de la revisión final, si Juan las quiere.
+3b. **Catálogo móvil:** revisión del lote nuevo (la hace otra persona); probar en el editor real añadir, seleccionar, ocultar y quitar el botón de asistente (zona `flotante`) y la barra superior transparente, que se monta sobre el primer bloque con margen negativo.
 4. `push` de `dev` cuando Juan lo decida, y la lista de apertura P1–P12 en el destino real.
 
 Lo que se corrigió tras la revisión final:
@@ -69,4 +71,5 @@ Lo que se corrigió tras la revisión final:
 - El fragmento `Armillary` de la landing pesa más de 500 kB (aviso de Vite); no afecta a la app.
 - `memoryProjects` usa `structuredClone` (Safari 15.4+); solo afecta al modo memoria, que no se publica.
 - La prueba de Adelante sin Navigation API (`Editor.test.tsx`) pasa también con el código anterior en jsdom: no discrimina; la prueba con Navigation API sí.
+- **Barra de pestañas con botón central:** con 3 o 5 pestañas el botón queda descentrado (se reparten `ceil(n/2)` a la izquierda) para conservar la cantidad elegida.
 - **Puertos de Supabase local en Windows:** WinNAT puede reservar el rango que incluye 54321–54324 (`netsh interface ipv4 show excludedportrange protocol=tcp`). Arreglo, como administrador: `net stop winnat` y `net start winnat`; o mover temporalmente los puertos de `supabase/config.jsonc` (sin commitear) y pasar `MAILPIT_URL` a las pruebas de integración.
