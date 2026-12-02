@@ -29,8 +29,8 @@ function Screen({ title, children }: { title: string; children: ReactNode }) {
 
 const linkClass = 'underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-bone'
 
-/** Wraps a repository so it refuses every call once retired (answers as if the project did not exist). */
-export function retirable(repo: ProjectRepository): { repo: ProjectRepository; retire: () => void } {
+/** Wraps a repository so it refuses every call while retired (answers as if the project did not exist). */
+export function retirable(repo: ProjectRepository): { repo: ProjectRepository; setLive: (live: boolean) => void } {
   let live = true
   const guard =
     <A extends unknown[], R>(f: (...a: A) => Promise<R>) =>
@@ -45,16 +45,20 @@ export function retirable(repo: ProjectRepository): { repo: ProjectRepository; r
       remove: guard(repo.remove),
       markWhatsapp: guard(repo.markWhatsapp),
     },
-    retire: () => void (live = false),
+    setLive: (v) => void (live = v),
   }
 }
 
 function UserProjects({ userId, children }: { userId: string | null; children: ReactNode }) {
   // One repository per user: another account never sees the previous one's in-memory projects.
-  const { repo, retire } = useMemo(() => retirable(createProjects({ userId: () => userId })), [userId])
+  const { repo, setLive } = useMemo(() => retirable(createProjects({ userId: () => userId })), [userId])
   // A layout cleanup runs before the children's effect cleanups: the last save of an editor that is going away
-  // never reaches the network with the token of the account that replaced this one.
-  useLayoutEffect(() => retire, [retire])
+  // never reaches the network with the token of the account that replaced this one. Revived on (re)mount,
+  // as StrictMode runs this cleanup once on a live tree.
+  useLayoutEffect(() => {
+    setLive(true)
+    return () => setLive(false)
+  }, [setLive])
   return <ProjectsProvider repo={repo}>{children}</ProjectsProvider>
 }
 

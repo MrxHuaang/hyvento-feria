@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { useEffect, useState, type ReactNode } from 'react'
+import { StrictMode, useEffect, useState, type ReactNode } from 'react'
 import { Route, Router } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 import { describe, expect, it } from 'vitest'
@@ -167,17 +167,20 @@ describe('AppRoot', () => {
       }
       inRouter(
         '/app',
-        <AuthProvider gateway={auth}>
-          <Track />
+        <StrictMode>
+          <AuthProvider gateway={auth}>
+            <Track />
           <Route path="/app/*?">
             <Protected>
               <Page />
             </Protected>
           </Route>
-        </AuthProvider>,
+          </AuthProvider>
+        </StrictMode>,
       )
       expect(await screen.findByText('datos de ana@prueba.co')).toBeInTheDocument()
       const first = repos.at(-1)!
+      expect(await first.list()).toEqual([]) // StrictMode's extra cleanup does not retire a live repository
       await act(() => auth.signIn('bea@prueba.co', 'clave-secreta-1').then(() => {}))
       expect(screen.queryByText('datos de ana@prueba.co')).not.toBeInTheDocument()
       expect(screen.getByText('datos de bea@prueba.co')).toBeInTheDocument()
