@@ -46,8 +46,8 @@ export function PaletteEditor({ palette, onChange }: { palette: Palette; onChang
           {PRESETS.map(({ name, palette: p }) => (
             <button key={name} type="button" aria-pressed={same(palette, p)} onClick={() => onChange(p)} className={`${pick} px-2.5 py-2 text-left`}>
               <span className="flex h-5 border border-line" aria-hidden="true">
-                {[p.primario, p.acento, p.fondo, p.texto].map((c) => (
-                  <i key={c} className="block flex-1" style={{ background: c }} />
+                {[p.primario, p.acento, p.fondo, p.texto].map((c, i) => (
+                  <i key={i} className="block flex-1" style={{ background: c }} />
                 ))}
               </span>
               <span className="mt-1.5 block text-[12px]">{name}</span>
