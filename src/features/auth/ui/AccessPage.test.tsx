@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { Router, useLocation } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
 import { createMemoryAuth, type MemoryAuthOptions } from '../data/memoryAuth.ts'
-import { takeReturnTo } from '../domain/redirect.ts'
+import { GOOGLE_KEY, saveReturnTo, takeReturnTo } from '../domain/redirect.ts'
 import { AccessPage } from './AccessPage.tsx'
 import { AuthProvider } from './AuthProvider.tsx'
 
@@ -175,5 +175,23 @@ describe('AccessPage', () => {
     await signUpWith(user)
     await screen.findByRole('heading', { name: 'Revisa tu correo' })
     expect(takeReturnTo(window.location.origin)).toBe(`/app/p/${UUID}`)
+  })
+
+  it('Google: saves the destination before leaving and the return to the fixed /acceso takes it once', async () => {
+    const leaving = createMemoryAuth()
+    leaving.signInWithGoogle = async () => {} // the browser leaves for Google here
+    const user = userEvent.setup()
+    mount({}, `volver=/app/p/${UUID}`, leaving)
+    await user.click(await screen.findByRole('button', { name: 'Continuar con Google' }))
+    expect(sessionStorage.getItem(GOOGLE_KEY)).toBe(`/app/p/${UUID}`)
+  })
+
+  it('Google: back at /acceso without volver, goes to the saved destination and consumes it', async () => {
+    const auth = await verifiedAuth() // the session Google left
+    saveReturnTo(`/app/p/${UUID}`, window.location.origin, undefined, GOOGLE_KEY)
+    mount({}, '', auth)
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent(`/app/p/${UUID}`))
+    expect(sessionStorage.getItem(GOOGLE_KEY)).toBeNull()
+    expect(takeReturnTo(window.location.origin)).toBe('/app') // the email destination is a different one
   })
 })

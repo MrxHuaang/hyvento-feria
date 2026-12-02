@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type Keyb
 import { Link, useLocation, useSearch } from 'wouter'
 import { Seal } from '../../../components/Art.tsx'
 import { messageFor, toAuthError } from '../domain/errors.ts'
-import { safeReturnTo, saveReturnTo } from '../domain/redirect.ts'
+import { GOOGLE_KEY, safeReturnTo, saveReturnTo, takeReturnTo } from '../domain/redirect.ts'
 import type { Capabilities } from '../domain/types.ts'
 import { AuthLayout } from './AuthLayout.tsx'
 import { useAuth } from './AuthProvider.tsx'
@@ -38,7 +38,8 @@ export function AccessPage() {
   const [pending, setPending] = useState<string | null>(null)
   const tabRefs = useRef<Record<Tab, HTMLButtonElement | null>>({ ingresar: null, crear: null })
 
-  const dest = safeReturnTo(new URLSearchParams(search).get('volver'), window.location.origin)
+  const asked = new URLSearchParams(search).get('volver')
+  const dest = safeReturnTo(asked, window.location.origin)
 
   useEffect(() => {
     let alive = true
@@ -52,8 +53,11 @@ export function AccessPage() {
   useEffect(() => {
     if (!session?.verified || left.current) return
     left.current = true
-    navigate(dest, { replace: true })
-  }, [session, dest, navigate])
+    // Google comes back to the fixed /acceso, without `volver`: its destination was saved before leaving.
+    // Taken (consumed) in every case, so a stale one never applies to a later sign-in.
+    const saved = takeReturnTo(window.location.origin, undefined, GOOGLE_KEY)
+    navigate(asked === null ? saved : dest, { replace: true })
+  }, [session, asked, dest, navigate])
 
   if (status !== 'listo')
     return (
@@ -104,7 +108,7 @@ export function AccessPage() {
   }
 
   function onGoogle() {
-    saveReturnTo(dest, window.location.origin)
+    saveReturnTo(dest, window.location.origin, undefined, GOOGLE_KEY)
     start()
     gateway.signInWithGoogle().then(() => setBusy(false), fail)
   }
