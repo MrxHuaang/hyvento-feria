@@ -348,6 +348,53 @@ textarea.field {
   }
 }
 
+/* Drag and drop in the editor (plan.md §9.3): the insertion line on the block (or Capas row) it goes
+   before or after, and the edge of the content area when the target zone shows no block yet. */
+[data-line]::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  z-index: 20;
+  height: 3px;
+  background: #2f7bff;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.55);
+  pointer-events: none;
+}
+[data-line='antes']::before {
+  top: 0;
+}
+[data-line='despues']::before {
+  bottom: 0;
+}
+[data-drop-edge] {
+  position: relative;
+}
+[data-drop-edge]::after {
+  content: '';
+  position: absolute;
+  z-index: 20;
+  background: #2f7bff;
+  pointer-events: none;
+}
+[data-drop-edge='contenido']::after {
+  inset: 0;
+  background: none;
+  outline: 3px solid #2f7bff;
+  outline-offset: -3px;
+}
+[data-drop-edge='superior']::after {
+  inset: 0 0 auto;
+  height: 3px;
+}
+[data-drop-edge='lateral']::after {
+  inset: 0 auto 0 0;
+  width: 3px;
+}
+[data-drop-edge='inferior']::after {
+  inset: auto 0 0;
+  height: 3px;
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }

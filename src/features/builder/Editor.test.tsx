@@ -90,6 +90,8 @@ function mount(id: string, r: ProjectRepository = repo(), { shell = false, gatew
 const canvas = () => within(screen.getByRole('region', { name: 'Lienzo' }))
 const library = () => within(screen.getByRole('complementary', { name: 'Biblioteca' }))
 const card = (name: string) => library().getByRole('button', { name: new RegExp(`^${name}`) })
+// The editor's status line (dnd-kit keeps its own, silent, live region outside the editor).
+const status = () => within(screen.getByRole('main', { name: /^Editor de/ })).getByRole('status')
 
 describe('Editor', () => {
   it('abre un proyecto móvil con el marco de teléfono', async () => {
@@ -102,7 +104,7 @@ describe('Editor', () => {
     await open('movil')
     await user.click(card('Lista'))
     expect(canvas().getByRole('button', { name: 'Lista' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('status')).toHaveTextContent('Se añadió «Lista»')
+    expect(status()).toHaveTextContent('Se añadió «Lista»')
   })
 
   it('el buscador filtra sin tildes ni mayúsculas y conserva Personalizado', async () => {
@@ -469,5 +471,167 @@ describe('Editor · teléfono (< 1024 px)', () => {
     expect(within(screen.getByRole('tabpanel')).getByLabelText('Título')).toHaveValue('Hola')
     await user.click(panel().getByRole('tab', { name: 'Biblioteca' }))
     expect(within(screen.getByRole('tabpanel')).getByRole('searchbox')).toHaveValue('pie')
+  })
+})
+
+// ---- Drag and drop (plan.md §9.3) ---------------------------------------------------------------------
+
+/** Names of the canvas blocks in screen order. */
+const order = () => [...document.querySelectorAll('[data-canvas-block] > [role="button"]')].map((e) => e.getAttribute('aria-label'))
+const blocks = (...types: string[]) => types.map((t) => newBlock(t, {}))
+
+/** jsdom has no layout: canvas blocks and Capas rows get stacked rects (two columns) for the keyboard sensor. */
+function stackRects() {
+  const rect = (el: Element): DOMRect => {
+    const kind = el.getAttribute('data-dnd')?.slice(0, 4)
+    const list = kind === 'blk:' || kind === 'lay:' ? [...document.querySelectorAll(`[data-dnd^="${kind}"]`)] : []
+    const i = list.indexOf(el)
+    const [x, y, width, height] = i < 0 ? [0, 0, 0, 0] : [kind === 'blk:' ? 0 : 600, 100 + i * 60, 300, 50]
+    return { x, y, left: x, top: y, width, height, right: x + width, bottom: y + height, toJSON: () => ({}) } as DOMRect
+  }
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return rect(this)
+  })
+}
+
+describe('Editor · arrastrar y soltar', () => {
+  it('las tarjetas siguen siendo botones e Intro añade de inmediato', async () => {
+    await open('movil')
+    const c = card('Lista')
+    expect(c.tagName).toBe('BUTTON')
+    c.focus()
+    await user.keyboard('{Enter}')
+    expect(order()).toEqual(['Lista'])
+  })
+
+  it('subir y bajar siguen funcionando en el lienzo y en Capas', async () => {
+    await open('movil', blocks('movil.mapa', 'movil.chat'))
+    await user.click(canvas().getByRole('button', { name: 'Mapa' }))
+    await user.click(canvas().getByRole('button', { name: 'Bajar' }))
+    expect(order()).toEqual(['Chat', 'Mapa'])
+    await user.click(screen.getByRole('tab', { name: 'Capas' }))
+    await user.click(screen.getByRole('button', { name: 'Subir Mapa' }))
+    expect(order()).toEqual(['Mapa', 'Chat'])
+  })
+
+  it('los ids de tarjetas, bloques, filas y zonas llevan su prefijo y no se repiten entre lienzo y Capas', async () => {
+    await open('movil', blocks('movil.barra-superior', 'movil.mapa', 'movil.chat'))
+    await user.click(screen.getByRole('tab', { name: 'Capas' }))
+    const ids = [...document.querySelectorAll('[data-dnd]')].map((e) => e.getAttribute('data-dnd')!)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids.every((id) => /^(lib|blk|lay|zone):./.test(id))).toBe(true)
+    const of = (kind: string) => ids.filter((id) => id.startsWith(`${kind}:`)).map((id) => id.slice(kind.length + 1))
+    expect(of('blk')).toHaveLength(3)
+    expect(of('lay')).toEqual(of('blk'))
+    expect(of('zone')).toEqual(['superior', 'contenido'])
+    expect(of('lib')).toContain('movil.lista')
+  })
+
+  describe('colocar desde la biblioteca con el teclado', () => {
+    it('Espacio, dos flechas abajo y Espacio la insertan en la tercera posición y el foco pasa al bloque nuevo', async () => {
+      await open('movil', blocks('movil.mapa', 'movil.chat', 'movil.tarjetas'))
+      card('Lista').focus()
+      await user.keyboard(' ')
+      expect(status()).toHaveTextContent('Se tomó «Lista». Posición 1 de 4')
+      expect(document.querySelector('[data-line="antes"] [role="button"]')).toHaveAccessibleName('Mapa')
+      await user.keyboard('{ArrowDown}')
+      expect(status()).toHaveTextContent('Se tomó «Lista». Posición 2 de 4')
+      await user.keyboard('{ArrowDown}')
+      expect(status()).toHaveTextContent('Se tomó «Lista». Posición 3 de 4')
+      expect(document.querySelector('[data-line="antes"] [role="button"]')).toHaveAccessibleName('Tarjetas')
+      await user.keyboard(' ')
+      expect(order()).toEqual(['Mapa', 'Chat', 'Lista', 'Tarjetas'])
+      expect(status()).toHaveTextContent('Se añadió «Lista» en la posición 3')
+      expect(document.activeElement).toBe(canvas().getByRole('button', { name: 'Lista' }))
+      expect(document.querySelector('[data-line]')).toBeNull()
+    })
+
+    it('en un lienzo vacío hay un único destino y Espacio la añade', async () => {
+      await open('movil')
+      card('Lista').focus()
+      await user.keyboard(' ')
+      expect(status()).toHaveTextContent('Se tomó «Lista». Posición 1 de 1')
+      expect(document.querySelector('[data-drop-edge="contenido"]')).not.toBeNull()
+      await user.keyboard('{ArrowDown}')
+      expect(status()).toHaveTextContent('Posición 1 de 1')
+      await user.keyboard(' ')
+      expect(order()).toEqual(['Lista'])
+      expect(document.activeElement).toBe(canvas().getByRole('button', { name: 'Lista' }))
+    })
+
+    it('Escape cancela, no añade nada y devuelve el foco a la tarjeta', async () => {
+      await open('movil', blocks('movil.mapa'))
+      const c = card('Lista')
+      c.focus()
+      await user.keyboard(' {ArrowDown}{Escape}')
+      expect(order()).toEqual(['Mapa'])
+      expect(status()).toHaveTextContent('Movimiento cancelado')
+      expect(document.activeElement).toBe(c)
+      expect(document.querySelector('[data-line]')).toBeNull()
+    })
+
+    it('una barra de pestañas tiene un único destino, en la zona inferior', async () => {
+      await open('movil', blocks('movil.mapa', 'movil.chat'))
+      card('Barra de pestañas').focus()
+      await user.keyboard(' ')
+      expect(status()).toHaveTextContent('Se tomó «Barra de pestañas». Posición 1 de 1')
+      expect(document.querySelector('[data-drop-edge="inferior"]')).not.toBeNull()
+      await user.keyboard('{ArrowUp}{ArrowDown}')
+      expect(status()).toHaveTextContent('Posición 1 de 1')
+      await user.keyboard(' ')
+      expect(document.querySelectorAll('[data-zone="inferior"] [data-block-id]')).toHaveLength(1)
+      expect(status()).toHaveTextContent('Se añadió «Barra de pestañas» en la posición 1')
+    })
+  })
+
+  describe('reordenar con el teclado', () => {
+    beforeEach(stackRects)
+
+    it('en el lienzo: Espacio toma, las flechas mueven, Espacio suelta y el foco queda en el bloque', async () => {
+      await open('movil', blocks('movil.mapa', 'movil.chat', 'movil.tarjetas'))
+      canvas().getByRole('button', { name: 'Mapa' }).focus()
+      await user.keyboard(' ')
+      expect(status()).toHaveTextContent('Se tomó «Mapa»')
+      await wait(0)
+      await user.keyboard('{ArrowDown}')
+      expect(status()).toHaveTextContent('«Mapa» en la posición 2 de 3')
+      await user.keyboard('{ArrowDown}')
+      expect(status()).toHaveTextContent('«Mapa» en la posición 3 de 3')
+      await user.keyboard(' ')
+      expect(order()).toEqual(['Chat', 'Tarjetas', 'Mapa'])
+      expect(status()).toHaveTextContent('Se soltó «Mapa» en la posición 3 de 3')
+      await waitFor(() => expect(document.activeElement).toBe(canvas().getByRole('button', { name: 'Mapa' })))
+    })
+
+    it('en el lienzo: Escape lo devuelve a su sitio y el foco sigue en el bloque', async () => {
+      await open('movil', blocks('movil.mapa', 'movil.chat', 'movil.tarjetas'))
+      const mapa = canvas().getByRole('button', { name: 'Mapa' })
+      mapa.focus()
+      await user.keyboard(' ')
+      await wait(0)
+      await user.keyboard('{ArrowDown}{Escape}')
+      expect(order()).toEqual(['Mapa', 'Chat', 'Tarjetas'])
+      expect(status()).toHaveTextContent('Movimiento cancelado')
+      await waitFor(() => expect(document.activeElement).toBe(mapa))
+    })
+
+    it('en Capas: el asa toma la fila, las flechas la mueven dentro de su zona y Espacio la suelta', async () => {
+      await open('movil', blocks('movil.barra-superior', 'movil.mapa', 'movil.chat', 'movil.tarjetas'))
+      await user.click(screen.getByRole('tab', { name: 'Capas' }))
+      expect(screen.queryByRole('button', { name: 'Mover Barra superior' })).toBeNull() // alone in a fixed zone
+      // jsdom measures the DragOverlay at (0,0): starting from the first content row keeps the nearest centre on it
+      screen.getByRole('button', { name: 'Mover Mapa' }).focus()
+      await user.keyboard(' ')
+      expect(status()).toHaveTextContent('Se tomó «Mapa»')
+      await wait(0)
+      await user.keyboard('{ArrowDown}')
+      expect(status()).toHaveTextContent('«Mapa» en la posición 2 de 3')
+      await user.keyboard('{ArrowDown}{ArrowDown}')
+      expect(status()).toHaveTextContent('«Mapa» en la posición 3 de 3')
+      await user.keyboard(' ')
+      expect(order()).toEqual(['Barra superior', 'Chat', 'Tarjetas', 'Mapa'])
+      expect(status()).toHaveTextContent('Se soltó «Mapa» en la posición 3 de 3')
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Mover Mapa' })))
+    })
   })
 })

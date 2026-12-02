@@ -2,6 +2,19 @@
 // project, the workbench keeps the document in a reducer over reduce(), autosaves it and lays out top bar,
 // library, screen tabs + canvas and the right panel. Below 1024 px (plan.md §9.2) the same pieces form one
 // screen: canvas on top and a bottom panel whose tabs include the library.
+// One DndContext covers library, canvas and Capas (plan.md §9.3); resolveDrop decides every drop.
+import {
+  closestCenter,
+  DndContext,
+  DragOverlay,
+  pointerWithin,
+  type CollisionDetection,
+  type DragEndEvent,
+  type DragMoveEvent,
+  type DragStartEvent,
+  type Modifier,
+} from '@dnd-kit/core'
+import { getEventCoordinates } from '@dnd-kit/utilities'
 import { ArrowClockwise, Receipt } from '@phosphor-icons/react'
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react'
 import { Link } from 'wouter'
@@ -12,7 +25,11 @@ import { reduce, normalizeDoc, type Action } from '../projects/domain/reducer'
 import { ProjectError, messageForProject } from '../projects/domain/repository'
 import { layout, motivoText, zoneOf } from '../projects/domain/zones'
 import { useProjects } from '../projects/ui/ProjectsProvider'
-import { Canvas, blockAction, type BlockAction } from './Canvas'
+import { Canvas, blockAction, type BlockAction, type Line } from './Canvas'
+import { announceCancel, announceDrop, announceLibAdded, announceLibTarget, announceMove, announcePick } from './dnd/announce'
+import { parseId } from './dnd/ids'
+import { dropSlots, resolveDrop, type Drop, type Half } from './dnd/resolveDrop'
+import { useEditorSensors } from './dnd/sensors'
 import { Inspector } from './Inspector'
 import { Layers } from './Layers'
 import { Library } from './Library'
@@ -102,9 +119,11 @@ type EditorEvent =
   | { type: 'select'; id: string | null }
   | { type: 'screen'; id: string }
   | { type: 'load'; doc: ProjectDoc }
+  | { type: 'note'; note: string }
 
 function editorReducer(s: EditorState, e: EditorEvent): EditorState {
   if (e.type === 'select') return { ...s, selectedId: e.id }
+  if (e.type === 'note') return { ...s, note: e.note }
   if (e.type === 'screen') return { ...s, screenId: e.id, selectedId: null }
   if (e.type === 'load') {
     if (e.doc === s.doc) return s
@@ -156,6 +175,42 @@ type PanelTab = 'biblioteca' | 'bloque' | 'estilo' | 'capas'
 const DESKTOP_TABS: readonly (readonly [PanelTab, string])[] = [['bloque', 'Bloque'], ['estilo', 'Estilo'], ['capas', 'Capas']]
 const PHONE_TABS: readonly (readonly [PanelTab, string])[] = [['biblioteca', 'Biblioteca'], ['capas', 'Capas'], ['estilo', 'Estilo'], ['bloque', 'Bloque']]
 
+// ---- Drag and drop (plan.md §9.3) ----------------------------------------------------------------------
+
+// Canvas: the target under the pointer (blocks before zones). Capas and the keyboard: the nearest centre.
+// The first collision carries the half of the target the drop lands in: by the pointer, or by list order.
+const isBlk = (id: string | number) => String(id).startsWith('blk:')
+const collide: CollisionDetection = (args) => {
+  const p = args.pointerCoordinates
+  if (p && !String(args.active.id).startsWith('lay:')) {
+    const [hit] = pointerWithin(args).sort((x, y) => Number(isBlk(y.id)) - Number(isBlk(x.id)))
+    const r = hit && args.droppableRects.get(hit.id)
+    return hit && r ? [{ ...hit, data: { ...hit.data, half: p.y < r.top + r.height / 2 ? 'antes' : 'despues' } }] : []
+  }
+  const [hit] = closestCenter(args)
+  if (!hit) return []
+  const from = args.active.data.current?.sortable?.index ?? 0
+  const to = hit.data?.droppableContainer?.data.current?.sortable?.index ?? 0
+  return [{ ...hit, data: { ...hit.data, half: to > from ? 'despues' : 'antes' } }]
+}
+
+// The drag label sits by the pointer, not at the corner of a wide card or block.
+const nearPointer: Modifier = ({ activatorEvent, draggingNodeRect, transform }) => {
+  const p = activatorEvent && getEventCoordinates(activatorEvent)
+  return p && draggingNodeRect ? { ...transform, x: transform.x + p.x - draggingNodeRect.left + 12, y: transform.y + p.y - draggingNodeRect.top + 12 } : transform
+}
+
+// Our own status line speaks (announce.ts); dnd-kit's region stays quiet.
+const quiet = () => undefined
+const A11Y = {
+  announcements: { onDragStart: quiet, onDragOver: quiet, onDragEnd: quiet, onDragCancel: quiet },
+  screenReaderInstructions: { draggable: 'Espacio toma el bloque; las flechas lo mueven dentro de su zona; Espacio lo suelta y Escape cancela.' },
+}
+
+const NEW = 'nuevo' // focus target: the block just added (the selected one after addBlock)
+// Focusable part of a drag source: the card, the block's selectable element, the row's handle.
+const focusSelector = (id: string) => `[data-dnd="${id}"]${id.startsWith('blk:') ? ' > [role="button"]' : id.startsWith('lay:') ? ' button' : ''}`
+
 function Workbench({ userId, project, initial }: { userId: string; project: Project; initial: ProjectDoc }) {
   const repo = useProjects()
   // Shows the normalized doc (components need normalized props). Same object as the stored one when nothing changed.
@@ -182,8 +237,124 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
     const action = blockAction(kind, id, screen)
     if (action) edit(action)
   }
+  const note = (text: string) => dispatch({ type: 'note', note: text })
+
+  // After a drop or a cancel the focus goes to the moved element, or to the block just added.
+  const root = useRef<HTMLElement>(null)
+  const focusNext = useRef<string | null>(null)
+  useEffect(() => {
+    const target = focusNext.current
+    if (!target) return
+    focusNext.current = null
+    root.current?.querySelector<HTMLElement>(target === NEW ? focusSelector(`blk:${selectedId}`) : target)?.focus()
+  })
+
+  const nameOfDrag = (id: string) => {
+    const a = parseId(id)
+    return nameOf(a?.kind === 'lib' ? a.value : (screen.blocks.find((b) => b.id === a?.value)?.type ?? ''))
+  }
+  /** Zone index and zone size of a dragged block or row. */
+  const placeOf = (id: string) => {
+    const b = screen.blocks.find((x) => x.id === parseId(id)?.value)
+    const zone = b ? layout(screen, lookup)[zoneOf(b.type, lookup)] : []
+    return { from: b ? zone.indexOf(b) : 0, total: zone.length }
+  }
+
+  // Keyboard placement from the library: Space takes the card, arrows walk dropSlots, Space or Enter drops,
+  // Escape (or leaving the card) cancels. Enter on a card that is not taken keeps adding at once (its click).
+  const [placing, setPlacing] = useState<{ defId: string; at: number } | null>(null)
+  const slots = placing ? dropSlots(placing.defId, screen, lookup) : []
+  const at = Math.min(placing?.at ?? 0, slots.length - 1)
+  const onCardKey = (defId: string, e: KeyboardEvent) => {
+    const name = nameOf(defId)
+    if (placing?.defId !== defId) {
+      if (e.key !== ' ') return
+      e.preventDefault()
+      const s = dropSlots(defId, screen, lookup)
+      if (!s.length) return
+      setPlacing({ defId, at: 0 })
+      return note(announceLibTarget(name, 0, s.length))
+    }
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const next = Math.max(0, Math.min(slots.length - 1, at + (e.key === 'ArrowDown' ? 1 : -1)))
+      setPlacing({ defId, at: next })
+      note(announceLibTarget(name, next, slots.length))
+    } else if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault()
+      setPlacing(null)
+      if (at < 0) return note(announceCancel())
+      edit({ type: 'addBlock', screenId: screen.id, blockType: defId, index: slots[at].index })
+      focusNext.current = NEW
+      note(announceLibAdded(name, slots[at].index))
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setPlacing(null)
+      note(announceCancel())
+    }
+  }
+  const onCardBlur = (defId: string) => {
+    if (placing?.defId !== defId) return
+    setPlacing(null)
+    note(announceCancel())
+  }
+
+  // Pointer and keyboard drags (dnd-kit): `drop` is what the line shows and what a release applies.
+  const [drag, setDrag] = useState<{ id: string; drop: Drop | null } | null>(null)
+  const dropRef = useRef<Drop | null>(null)
+  const onDragStart = ({ active }: DragStartEvent) => {
+    const id = String(active.id)
+    setPlacing(null)
+    dropRef.current = null
+    setDrag({ id, drop: null })
+    note(announcePick(nameOfDrag(id)))
+  }
+  const onDragMove = ({ active, over, collisions }: DragMoveEvent) => {
+    const id = String(active.id)
+    const half = (collisions?.[0]?.data?.half as Half | undefined) ?? 'antes'
+    const d = over ? resolveDrop(id, String(over.id), half, screen, lookup) : null
+    const was = dropRef.current
+    if (d?.kind === was?.kind && d?.index === was?.index) return
+    dropRef.current = d
+    setDrag({ id, drop: d })
+    if (!id.startsWith('lib:')) {
+      const { from, total } = placeOf(id)
+      note(announceMove(nameOfDrag(id), d ? d.index : from, total))
+    }
+  }
+  const onDragEnd = ({ active }: DragEndEvent) => {
+    const id = String(active.id)
+    const d = dropRef.current
+    dropRef.current = null
+    setDrag(null)
+    focusNext.current = d?.kind === 'add' ? NEW : focusSelector(id)
+    if (!d) return note(announceCancel())
+    if (d.kind === 'add') {
+      edit({ type: 'addBlock', screenId: screen.id, blockType: d.defId, index: d.index })
+      note(announceLibAdded(nameOfDrag(id), d.index))
+    } else {
+      edit({ type: 'moveBlock', screenId: screen.id, id: d.id, index: d.index })
+      note(announceDrop(nameOfDrag(id), d.index, placeOf(id).total))
+    }
+  }
+  const onDragCancel = ({ active }: DragEndEvent) => {
+    dropRef.current = null
+    setDrag(null)
+    focusNext.current = focusSelector(String(active.id))
+    note(announceCancel())
+  }
+
+  const lineOf = (d: Drop): Line => {
+    if (d.kind === 'add') return { zone: zoneOf(d.defId, lookup), index: d.index }
+    const b = screen.blocks.find((x) => x.id === d.id)!
+    const { from } = placeOf(`blk:${b.id}`)
+    return { zone: zoneOf(b.type, lookup), index: d.index > from ? d.index + 1 : d.index }
+  }
+  const line: Line | null =
+    placing && at >= 0 ? { zone: zoneOf(placing.defId, lookup), index: slots[at].index, follow: true } : drag?.drop ? lineOf(drag.drop) : null
 
   const selected = screen.blocks.find((b) => b.id === selectedId)
+  const sensors = useEditorSensors()
 
   // Summary: opening it forces a save, so Hyvento always gets a reference to the latest saved version.
   const [summary, setSummary] = useState(false)
@@ -218,112 +389,133 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
     setTimeout(() => t.scrollIntoView({ block: 'center' }), 300)
   }
 
-  const library = <Library platform={doc.platform} screen={screen} onAdd={add} />
+  const library = (
+    <Library platform={doc.platform} screen={screen} onAdd={add} picked={placing?.defId ?? null} onCardKey={onCardKey} onCardBlur={onCardBlur} />
+  )
 
   return (
-    <main
-      aria-label={`Editor de ${doc.name}`}
-      className="editor-touch grid h-[calc(100dvh-3.6875rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_46dvh_minmax(0,1fr)] overflow-hidden bg-coal text-bone lg:grid-cols-[17.5rem_minmax(0,1fr)_18.5rem] lg:grid-rows-[auto_minmax(0,1fr)]"
+    <DndContext
+      sensors={sensors}
+      collisionDetection={collide}
+      accessibility={A11Y}
+      onDragStart={onDragStart}
+      onDragMove={onDragMove}
+      onDragOver={onDragMove}
+      onDragEnd={onDragEnd}
+      onDragCancel={onDragCancel}
     >
-      {/* Top bar; on phones it wraps instead of clipping when the save state grows */}
-      <header className="flex min-h-13 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-1 lg:col-span-3 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0">
-        <NameField key={doc.name} value={doc.name} onCommit={(name) => edit({ type: 'rename', name })} />
-        <span className="label shrink-0 border border-line px-2 py-1 text-mute max-sm:hidden">{PLATFORM[doc.platform]}</span>
-        <span className="hidden lg:block lg:flex-1" />
-        <SaveStatus status={autosave.status} sinRespaldo={autosave.sinRespaldo} onRetry={autosave.retry} />
-        <button
-          type="button"
-          onClick={() => setSummary(true)}
-          className="label flex shrink-0 items-center justify-center gap-2 border border-bone bg-bone px-3 py-2 text-coal transition-colors hover:bg-transparent hover:text-bone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7bff] active:bg-transparent active:text-bone"
-        >
-          <Receipt size={14} aria-hidden="true" />
-          <span className="max-sm:sr-only">Ver resumen</span>
-        </button>
-        <Summary
-          open={summary}
-          onClose={() => setSummary(false)}
-          project={{ id: project.id, doc }}
-          status={autosave.status}
-          onOpen={() => void autosave.flush()}
-          onRetry={autosave.retry}
-          onWhatsapp={openWhatsapp}
-        />
-      </header>
+      <main
+        ref={root}
+        aria-label={`Editor de ${doc.name}`}
+        className="editor-touch grid h-[calc(100dvh-3.6875rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_46dvh_minmax(0,1fr)] overflow-hidden bg-coal text-bone lg:grid-cols-[17.5rem_minmax(0,1fr)_18.5rem] lg:grid-rows-[auto_minmax(0,1fr)]"
+      >
+        {/* Top bar; on phones it wraps instead of clipping when the save state grows */}
+        <header className="flex min-h-13 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-1 lg:col-span-3 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0">
+          <NameField key={doc.name} value={doc.name} onCommit={(name) => edit({ type: 'rename', name })} />
+          <span className="label shrink-0 border border-line px-2 py-1 text-mute max-sm:hidden">{PLATFORM[doc.platform]}</span>
+          <span className="hidden lg:block lg:flex-1" />
+          <SaveStatus status={autosave.status} sinRespaldo={autosave.sinRespaldo} onRetry={autosave.retry} />
+          <button
+            type="button"
+            onClick={() => setSummary(true)}
+            className="label flex shrink-0 items-center justify-center gap-2 border border-bone bg-bone px-3 py-2 text-coal transition-colors hover:bg-transparent hover:text-bone focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7bff] active:bg-transparent active:text-bone"
+          >
+            <Receipt size={14} aria-hidden="true" />
+            <span className="max-sm:sr-only">Ver resumen</span>
+          </button>
+          <Summary
+            open={summary}
+            onClose={() => setSummary(false)}
+            project={{ id: project.id, doc }}
+            status={autosave.status}
+            onOpen={() => void autosave.flush()}
+            onRetry={autosave.retry}
+            onWhatsapp={openWhatsapp}
+          />
+        </header>
 
-      {desktop && (
-        <aside aria-label="Biblioteca" className="min-h-0 border-r border-line">
-          {library}
-        </aside>
-      )}
-
-      <div className="flex min-h-0 min-w-0 flex-col">
-        <ScreenTabs
-          screens={doc.screens}
-          activeId={screen.id}
-          onSelect={(id) => dispatch({ type: 'screen', id })}
-          onAdd={() => edit({ type: 'addScreen' })}
-          onRename={(id, name) => edit({ type: 'renameScreen', id, name })}
-          onRemove={(id) => edit({ type: 'removeScreen', id })}
-        />
-        <section
-          aria-label="Lienzo"
-          className="min-h-0 flex-1 bg-[radial-gradient(rgb(244_235_217/0.07)_1px,transparent_1px)] [background-size:18px_18px] p-3 max-lg:overflow-auto max-lg:overscroll-contain max-lg:[&_[data-zone]]:overscroll-contain lg:p-6"
-        >
-          <Canvas doc={doc} screen={screen} selectedId={selectedId} onSelect={pick} onAction={act} />
-        </section>
-        <p role="status" aria-live="polite" className="label min-h-7 shrink-0 truncate border-t border-line px-4 py-1 lg:min-h-8 lg:py-2 text-mute">
-          {state.note}
-        </p>
-      </div>
-
-      <aside aria-label="Panel del bloque" onFocus={reveal} className="flex min-h-0 flex-col border-t border-line lg:border-t-0 lg:border-l">
-        <div ref={tabs} role="tablist" aria-label="Panel" className="flex shrink-0 border-b border-line">
-          {panelTabs.map(([id, label]) => (
-            <button
-              key={id}
-              id={`panel-tab-${id}`}
-              type="button"
-              role="tab"
-              aria-selected={current === id}
-              aria-controls={id === 'biblioteca' ? 'panel-biblioteca' : 'panel-body'}
-              tabIndex={current === id ? 0 : -1}
-              onClick={() => setTab(id)}
-              onKeyDown={onTabKey}
-              className="label min-h-10 min-w-0 flex-1 border-b-2 border-transparent px-1 tracking-[0.08em] text-mute transition-colors hover:text-bone focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2f7bff] aria-selected:border-[#2f7bff] aria-selected:text-bone lg:px-0 lg:tracking-[0.16em]"
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        {!desktop && (
-          <div id="panel-biblioteca" role="tabpanel" aria-labelledby="panel-tab-biblioteca" hidden={tab !== 'biblioteca'} className="min-h-0 flex-1">
+        {desktop && (
+          <aside aria-label="Biblioteca" className="min-h-0 border-r border-line">
             {library}
-          </div>
+          </aside>
         )}
-        <div
-          id="panel-body"
-          role="tabpanel"
-          aria-labelledby={`panel-tab-${body}`}
-          hidden={!desktop && tab === 'biblioteca'}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 max-lg:pb-[calc(1rem+env(safe-area-inset-bottom))]"
-        >
-          {body === 'bloque' && (
-            <Inspector block={selected} screen={screen} onProp={(id, key, value) => edit({ type: 'setProp', screenId: screen.id, id, key, value })} onAction={act} />
-          )}
-          {body === 'estilo' && (
-            <StylePanel
-              doc={doc}
-              onName={(name) => edit({ type: 'rename', name })}
-              onPalette={(palette) => edit({ type: 'setPalette', palette })}
-              onFont={(font) => edit({ type: 'setFont', font })}
-              onRadius={(radius) => edit({ type: 'setRadius', radius })}
-            />
-          )}
-          {body === 'capas' && <Layers screen={screen} selectedId={selectedId} onSelect={(id) => dispatch({ type: 'select', id })} onAction={act} />}
+
+        <div className="flex min-h-0 min-w-0 flex-col">
+          <ScreenTabs
+            screens={doc.screens}
+            activeId={screen.id}
+            onSelect={(id) => dispatch({ type: 'screen', id })}
+            onAdd={() => edit({ type: 'addScreen' })}
+            onRename={(id, name) => edit({ type: 'renameScreen', id, name })}
+            onRemove={(id) => edit({ type: 'removeScreen', id })}
+          />
+          <section
+            aria-label="Lienzo"
+            className="min-h-0 flex-1 bg-[radial-gradient(rgb(244_235_217/0.07)_1px,transparent_1px)] [background-size:18px_18px] p-3 max-lg:overflow-auto max-lg:overscroll-contain max-lg:[&_[data-zone]]:overscroll-contain lg:p-6"
+          >
+            <Canvas doc={doc} screen={screen} selectedId={selectedId} onSelect={pick} onAction={act} line={line} />
+          </section>
+          <p role="status" aria-live="polite" className="label min-h-7 shrink-0 truncate border-t border-line px-4 py-1 lg:min-h-8 lg:py-2 text-mute">
+            {state.note}
+          </p>
         </div>
-      </aside>
-      <SaveDialogs userId={userId} project={project} autosave={autosave} onReady={() => setReady(true)} onLoad={(d) => dispatch({ type: 'load', doc: d })} />
-    </main>
+
+        <aside aria-label="Panel del bloque" onFocus={reveal} className="flex min-h-0 flex-col border-t border-line lg:border-t-0 lg:border-l">
+          <div ref={tabs} role="tablist" aria-label="Panel" className="flex shrink-0 border-b border-line">
+            {panelTabs.map(([id, label]) => (
+              <button
+                key={id}
+                id={`panel-tab-${id}`}
+                type="button"
+                role="tab"
+                aria-selected={current === id}
+                aria-controls={id === 'biblioteca' ? 'panel-biblioteca' : 'panel-body'}
+                tabIndex={current === id ? 0 : -1}
+                onClick={() => setTab(id)}
+                onKeyDown={onTabKey}
+                className="label min-h-10 min-w-0 flex-1 border-b-2 border-transparent px-1 tracking-[0.08em] text-mute transition-colors hover:text-bone focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2f7bff] aria-selected:border-[#2f7bff] aria-selected:text-bone lg:px-0 lg:tracking-[0.16em]"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {!desktop && (
+            <div id="panel-biblioteca" role="tabpanel" aria-labelledby="panel-tab-biblioteca" hidden={tab !== 'biblioteca'} className="min-h-0 flex-1">
+              {library}
+            </div>
+          )}
+          <div
+            id="panel-body"
+            role="tabpanel"
+            aria-labelledby={`panel-tab-${body}`}
+            hidden={!desktop && tab === 'biblioteca'}
+            className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 max-lg:pb-[calc(1rem+env(safe-area-inset-bottom))]"
+          >
+            {body === 'bloque' && (
+              <Inspector block={selected} screen={screen} onProp={(id, key, value) => edit({ type: 'setProp', screenId: screen.id, id, key, value })} onAction={act} />
+            )}
+            {body === 'estilo' && (
+              <StylePanel
+                doc={doc}
+                onName={(name) => edit({ type: 'rename', name })}
+                onPalette={(palette) => edit({ type: 'setPalette', palette })}
+                onFont={(font) => edit({ type: 'setFont', font })}
+                onRadius={(radius) => edit({ type: 'setRadius', radius })}
+              />
+            )}
+            {body === 'capas' && <Layers screen={screen} selectedId={selectedId} onSelect={(id) => dispatch({ type: 'select', id })} onAction={act} line={line} />}
+          </div>
+        </aside>
+        <SaveDialogs userId={userId} project={project} autosave={autosave} onReady={() => setReady(true)} onLoad={(d) => dispatch({ type: 'load', doc: d })} />
+      </main>
+      <DragOverlay dropAnimation={null} modifiers={[nearPointer]}>
+        {drag && (
+          <span className="label inline-block border border-[#2f7bff] bg-coal px-3 py-2 whitespace-nowrap text-bone shadow-[0_8px_24px_rgb(0_0_0/0.45)]">
+            {nameOfDrag(drag.id)}
+          </span>
+        )}
+      </DragOverlay>
+    </DndContext>
   )
 }
 
