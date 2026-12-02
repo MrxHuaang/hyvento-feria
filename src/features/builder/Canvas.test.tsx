@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { lookup } from '../catalog/registry'
 import { newBlock, newProject, type Block, type ProjectDoc } from '../projects/domain/project'
 import { normalizeDoc, reduce } from '../projects/domain/reducer'
-import { Canvas, blockAction } from './Canvas'
+import { Canvas, blockAction, lineMark } from './Canvas'
 
 // Real registry (props filled by normalizeDoc): two top bars share 'superior', two content blocks below them.
 const menu = newBlock('escritorio.barra-menu')
@@ -84,5 +84,22 @@ describe('Canvas', () => {
     expect(document.querySelector('[data-frame="window"]')).not.toBeNull()
     await userEvent.click(screen.getByText('Toca un componente de la biblioteca para empezar'))
     expect(onSelect).toHaveBeenCalledWith(null)
+  })
+})
+
+describe('lineMark', () => {
+  // The build targets Safari 14, which has no Array.prototype.findLast.
+  it('marks after the last shown block (end of zone, hidden tail) without ES2023 array methods', () => {
+    const own = Object.getOwnPropertyDescriptor(Array.prototype, 'findLast')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- removing the method on purpose
+    delete (Array.prototype as any).findLast
+    try {
+      const blocks = ['a', 'b', 'c'].map((id) => ({ ...newBlock('movil.lista', {}), id }))
+      expect(lineMark(blocks, 3)).toEqual(['c', 'despues'])
+      expect(lineMark(blocks, 2, (b) => b.id !== 'c')).toEqual(['b', 'despues'])
+      expect(lineMark([], 0)).toBeNull()
+    } finally {
+      if (own) Object.defineProperty(Array.prototype, 'findLast', own)
+    }
   })
 })

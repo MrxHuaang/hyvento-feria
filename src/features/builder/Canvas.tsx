@@ -49,7 +49,7 @@ export interface Line {
 export function lineMark(blocks: readonly Block[], index: number, shown: (b: Block) => boolean = () => true): [string, 'antes' | 'despues'] | null {
   const next = blocks.find((b, i) => i >= index && shown(b))
   if (next) return [next.id, 'antes']
-  const last = blocks.findLast(shown)
+  const last = [...blocks].reverse().find(shown) // not findLast: the build targets Safari 14
   return last ? [last.id, 'despues'] : null
 }
 
