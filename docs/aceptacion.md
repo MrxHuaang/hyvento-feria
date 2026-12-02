@@ -60,4 +60,47 @@ Ninguna incumple un criterio de H1. Se dejan para quien corresponda:
 
 ## H2 · Producto completo
 
-Pendiente.
+- **Fecha:** 2026-12-02
+- **Commit probado:** `11540ac` (rama `dev`). El único cambio sin commitear era `supabase/config.jsonc` (puertos temporales), que no se tocó.
+- **Entorno:** Windows 11 Pro, Node 24, Chromium de Playwright (MCP) a 1280×800 salvo donde se indica, Supabase local con **puertos temporales** porque WinNAT reservó 54321–54324: API `http://127.0.0.1:55321`, base `55322`, Mailpit `http://127.0.0.1:55324`.
+- **Servidores:** `VITE_BACKEND=memoria npx vite --port 5182` para B1–B4, B6, B7 y B10 (en B10 se leyó la landing del mismo servidor). `npm run build` con `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY` como variables del proceso (sin archivos) y `npx vite preview --port 4182`, con las cabeceras reales de `vercel.json`, para B8 y B9 contra Supabase local. Ambos servidores y el navegador se cerraron al terminar; `dist/` queda local e ignorado por git.
+- **Ejecutó:** agente probador independiente
+- **Capturas:** fuera del repo, en `C:\Users\User\AppData\Local\Temp\claude\h2`.
+
+**Resultado: H2 parcial.** Las tres compuertas automáticas están en verde. De los diez escenarios, B2, B3, B6, B7, B8, B9 y B10 pasan; **B1 falla** (desborde horizontal en la ventana de escritorio a 1100 px); B4 y B5 quedan **pendientes de persona** y A1–A9 no se repasaron. Falta: corregir o aceptar la observación de B1, B4 con NVDA o VoiceOver, B5 en iPhone y Android reales, y repasar A1–A9 sobre este commit.
+
+### Compuertas automáticas
+
+| Compuerta | Resultado |
+|---|---|
+| `npm run verify` | Verde. Lint (oxlint): 0 errores, 28 avisos. Pruebas unitarias: 50 archivos, 752 pruebas aprobadas. `tsc -b && vite build` compila (solo el aviso de fragmentos mayores de 500 kB) |
+| `npm run test:db` | Verde. `supabase/tests/projects.test.sql`: 66 pruebas, `Result: PASS` (contra `127.0.0.1:55322`) |
+| `MAILPIT_URL=http://127.0.0.1:55324 npm run test:int` | Verde. 4 archivos, 116 pruebas aprobadas |
+
+### Escenarios
+
+| # | Escenario | Resultado | Evidencia |
+|---|---|---|---|
+| B1 | Las 43 piezas a 320 y 1100 px | Falla | Se añadieron todas las piezas del catálogo (web 15, escritorio 13, móvil 14; «Personalizado» es común y no se añadió) y se midió el lienzo a 320 y 1100 px. Web y móvil: sin desborde de página ni de la ventana a ninguno de los dos anchos (a 320, un `SPAN` de la barra de pestañas móvil sobresale: no verificado si es un desplazamiento intencional). **Escritorio a 1100 px: el área principal de la ventana mide 229 px y su contenido 278 px**, con barra de desplazamiento horizontal dentro de la maqueta y textos truncados («Los…») cuando se combinan panel lateral y formulario (`b1-escritorio-1100.png`). A 320 en escritorio solo sobresale la fila de pestañas. Revisión visual real de una captura de seis; el resto se juzgó por medición |
+| B2 | Escritorio: barra de menú y de herramientas, segunda barra, ancho de teléfono | Pasa | Conviven en la capa «Arriba (fijo)». La segunda «Barra de menú» queda `disabled` con el texto «Ya hay una barra de menú en esta pantalla» (igual para la barra de herramientas). A 390 px la ventana se compone sin desplazamiento horizontal de página (`b2-390.png`) |
+| B3 | Ratón: biblioteca → lienzo, reordenar, Escape, autodesplazamiento | Pasa | Arrastrar «Cifras» al lienzo: «Se añadió «Cifras» en la posición 1». Reordenar en Capas con el asa: «Se soltó «Texto» en la posición 1 de 9» y el orden cambió. Escape en pleno arrastre: «Movimiento cancelado» y no se añadió nada. Con el cursor en el borde inferior del lienzo el `scrollTop` pasó de 0 a 2342 y al subir volvió a 0. No se probó arrastrar entre paneles distintos más allá de biblioteca → lienzo y Capas |
+| B4 | Teclado y lector de pantalla | Pendiente de persona | Parte emulable por teclado, correcta: Intro sobre una tarjeta añade; Espacio la toma («Se tomó «Cifras». Posición 1 de 2»), la flecha abajo mueve a «Posición 2 de 2», Escape cancela («Movimiento cancelado») y el foco vuelve a la tarjeta (`lib:web.cifras`), y Espacio, flecha y Espacio la sueltan («Se añadió «Cifras» en la posición 2»). No se probó el lienzo vacío frente al ocupado por separado ni Espacio y flechas en Capas, ni se contrastó con NVDA o VoiceOver. Dentro de la maqueta hay 2 elementos con `tabindex` ≥ 0; se suponen los botones de selección de bloque del editor y no se verificó |
+| B5 | iPhone Safari y Android Chrome | Pendiente de persona | No ejecutado, ni siquiera la emulación táctil: no dio el tiempo |
+| B6 | Selector de color | Pasa | El plano responde al puntero (arrastre: `#2f7bff` a `#993d3d`). Tono, Saturación y Brillo cambian con las flechas y con Re Pág / Av Pág (`#993d3d` a `#994c4c` y a `#804040`; el Tono no cambió su valor tras ArrowRight y ArrowLeft, como se espera). Un hexadecimal inválido (`zzz`, `#12`) vuelve al último válido. En el color del texto, con `#f0e6d2` aparece «Corregir» y al pulsarlo vuelve a `#16110b` y el botón desaparece. El texto literal del aviso de contraste no se capturó |
+| B7 | Deshacer y rehacer | Pasa | Con dos bloques, Eliminar deja 1 bloque y el estado pasa a «Guardando…» y luego «Guardado»; Deshacer devuelve 2 bloques y vuelve a guardar; Rehacer deja 1 y guarda; Deshacer final y recarga dejan 2 bloques |
+| B8 | Cambios pendientes: «Mis proyectos», «Salir», Atrás, otra cuenta, dos pestañas | Pasa | Contra Supabase local con el `PATCH` cortado: «Mis proyectos» y «Salir» abren «No pudimos guardar tus cambios» con «Salir y conservar el borrador en este equipo» y «Reintentar». Atrás y Adelante no pierden nada: al volver se ofrece «Recuperar cambios sin guardar» y, tras recuperar y restaurar la red, el estado es «Guardado» y el borrador se borra. Con otra cuenta recién creada, el mismo proyecto da «No encontramos ese proyecto» y no se ofrece ningún borrador. Dos pestañas: la segunda, al guardar, muestra «Hay una versión guardada más reciente» con «Quedarme con la versión guardada» y «Sobrescribir con mi versión» |
+| B9 | `vite preview` con cabeceras reales; sin WebGL; movimiento reducido | Pasa | Cabecera `Content-Security-Policy` real servida (con `connect-src` a `127.0.0.1:55321`). Cero errores de CSP ni `pageerror` en `/`, `/?pitch`, `/acceso` y `/app` (esta redirige a `/acceso?volver=%2Fapp`), con movimiento normal y con `prefers-reduced-motion: reduce` y `getContext('webgl')` forzado a `null` (0 `<canvas>`, la landing sigue con título y contenido). Con una cuenta verificada por Mailpit, el editor `/app/p/<id>` también carga sin errores de CSP y llega a «Guardado» |
+| B10 | Vitrina en todos sus estados sin controles reales | Pasa | 90 s de observación: tres estados (`data-sample` 0, 1 y 2: Café La Molienda en web, Inventario Taller Ruiz en escritorio y Turnos Barbería Norte en móvil). En todos, 0 coincidencias de `button, a[href], input, textarea, select, [contenteditable], [tabindex]` dentro del escenario `inert`. Un clic en su centro no cambió la URL ni el foco (queda en `BODY`) y 40 pulsaciones de Tab no entraron al escenario |
+| A1–A9 | Repaso del recorrido de H1 | No ejecutado | Sin tiempo para repasarlos uno a uno. Se ejercitaron de paso, sin registro por escenario: registro con verificación por correo de Mailpit y redirección a `/app` (A3, A4), creación y guardado de un proyecto (A6), proyecto ajeno con otra cuenta (A7) y recuperación del borrador tras cortar la red (A8, vía B8) |
+
+### Observaciones y fallos
+
+1. **B1 · desborde de la ventana de escritorio a 1100 px (falla).** Reproducir: crear un proyecto de escritorio, añadir todas las piezas de la biblioteca y ver el lienzo a 1100 px de ancho. El `<main>` de la maqueta (`[aria-label=Lienzo] main`) tiene `scrollWidth` 278 y `clientWidth` 229. Archivos probables: `src/features/catalog/components/escritorio/` (Panel lateral, Formulario) y el marco de la ventana en `src/features/builder`.
+2. **Clave duplicada en React (error de consola).** `Encountered two children with the same key, #1c1c1c`, una vez por cada cambio en el editor con la pestaña «Estilo». Causa probable: `src/features/builder/color/PaletteEditor.tsx:50` (`<i key={c}>`), porque una paleta repite el mismo color (por ejemplo `#1c1c1c` como primario y texto). Se arregla con `key={`${i}-${c}`}`. No rompe nada visible. **Corregido después de H2** en `b0c4a53` (clave por posición); pendiente de confirmar en la próxima pasada.
+3. **Fila de pestañas a 320 px.** Un `SPAN` de `shrink-0 truncate` sobresale del marco en la ventana de escritorio y en la barra de pestañas móvil. Probablemente es un desplazamiento horizontal intencional; no se verificó.
+4. **Retraso del diálogo de recuperación (menor).** Tras recargar con un borrador pendiente, el diálogo «Recuperar cambios sin guardar» aparece unos instantes después de la carga; una acción inmediata sobre la página se queda debajo del diálogo. No pierde datos.
+5. **Foco inicial de «Recuperar cambios sin guardar».** Sigue pendiente la observación 2 de H1 (el foco cae en «Descartar»).
+
+### Cuentas y datos creados
+
+Modo memoria (`h2@example.test` y proyectos de prueba) desaparece al recargar el servidor. En Supabase local, `h2-b9-47849@example.test` y `h2-b8-95178@example.test` con un proyecto «B9»; `npm run db:reset` los elimina.
