@@ -33,6 +33,7 @@ import { dropSlots, resolveDrop, type Drop, type Half } from './dnd/resolveDrop'
 import { useEditorSensors } from './dnd/sensors'
 import { Inspector } from './Inspector'
 import { Layers } from './Layers'
+import { LiveNameInput } from './LiveNameInput'
 import { Library } from './Library'
 import { SaveDialogs } from './SaveDialogs'
 import { SaveStatus } from './SaveStatus'
@@ -486,7 +487,7 @@ function Workbench({ userId, project, initial, onGone }: { userId: string; proje
       >
         {/* Top bar; on phones it wraps instead of clipping when the save state grows */}
         <header className="flex min-h-13 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-1 lg:col-span-3 lg:flex-nowrap lg:gap-3 lg:px-4 lg:py-0">
-          <NameField key={doc.name} value={doc.name} onCommit={(name) => edit({ type: 'rename', name })} />
+          <NameField value={doc.name} onCommit={(name) => edit({ type: 'rename', name })} />
           <span className="label shrink-0 border border-line px-2 py-1 text-mute max-sm:hidden">{PLATFORM[doc.platform]}</span>
           <span className="hidden lg:block lg:flex-1" />
           <div className="flex shrink-0">
@@ -609,27 +610,14 @@ function Workbench({ userId, project, initial, onGone }: { userId: string; proje
   )
 }
 
-/** Inline project name: Enter or blur commits, Escape restores. Remounted (key) when the name changes. */
+/** Inline project name: written through as you type (see LiveNameInput). */
 function NameField({ value, onCommit }: { value: string; onCommit: (name: string) => void }) {
-  const [draft, setDraft] = useState(value)
-  const commit = () => {
-    if (draft.trim() && draft !== value) onCommit(draft)
-    else setDraft(value)
-  }
   return (
-    <input
+    <LiveNameInput
       aria-label="Nombre del proyecto"
-      value={draft}
+      value={value}
       maxLength={80}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') e.currentTarget.blur()
-        if (e.key === 'Escape') {
-          setDraft(value)
-          requestAnimationFrame(() => (e.target as HTMLInputElement).blur())
-        }
-      }}
+      onCommit={onCommit}
       className="min-w-24 max-w-md border-b border-transparent [field-sizing:content] bg-transparent py-1 text-lg font-medium text-bone transition-colors hover:border-line focus:border-[#2f7bff] focus:outline-none max-lg:max-w-none max-lg:flex-1 max-lg:basis-0 max-lg:truncate max-lg:[field-sizing:fixed]"
     />
   )

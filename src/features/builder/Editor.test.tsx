@@ -392,6 +392,28 @@ describe('Editor · guardado automático', () => {
     expect(screen.getByRole('button', { name: 'Guardarlos como proyecto nuevo' })).toBeInTheDocument()
   })
 
+  it('un nombre a medio escribir (campo aún enfocado) ya cuenta como cambio y queda en el borrador', async () => {
+    const { id } = await open('movil')
+    const field = screen.getByRole('textbox', { name: 'Nombre del proyecto' })
+    await user.clear(field)
+    await user.type(field, 'Nueva')
+    expect(field).toHaveFocus()
+    expect(screen.getByText('Guardando…')).toBeInTheDocument() // the leave guard and beforeunload see it
+    expect(listDrafts(USER, id)[0].doc.name).toBe('Nueva')
+    await user.keyboard('{Escape}')
+    expect(field).toHaveValue('Mi Tienda')
+  })
+
+  it('el nombre de una pantalla a medio escribir también queda en el borrador', async () => {
+    const { id } = await open('movil')
+    await user.dblClick(within(screen.getByRole('tablist', { name: 'Pantallas' })).getAllByRole('tab')[0])
+    const field = await screen.findByRole('textbox', { name: 'Nombre de la pantalla' })
+    expect(field).toHaveFocus()
+    await user.keyboard('Portada') // replaces the selected name
+    expect(field).toHaveFocus()
+    expect(listDrafts(USER, id)[0].doc.screens[0].name).toBe('Portada')
+  })
+
   describe('dos editores sobre el mismo proyecto', () => {
     async function race() {
       const { r, p } = await create('movil')

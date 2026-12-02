@@ -23,7 +23,13 @@ export const canUndo = (h: History): boolean => h.past.length > 0
 export const canRedo = (h: History): boolean => h.future.length > 0
 
 const coalesceKey = (a: Action): string | undefined =>
-  a.type === 'setProp' ? `${a.screenId}\u0000${a.id}\u0000${a.key}` : undefined
+  a.type === 'setProp'
+    ? `${a.screenId}\u0000${a.id}\u0000${a.key}`
+    : a.type === 'rename'
+      ? 'rename'
+      : a.type === 'renameScreen'
+        ? `renameScreen\u0000${a.id}`
+        : undefined
 
 /** Runs the reducer; a no-op (same reference or equal content) creates no step and keeps the streak. */
 export function applyAction(h: History, action: Action, lookup: Lookup): { history: History; result: Result } {

@@ -1,9 +1,9 @@
 // «Estilo» tab (plan.md §9.6): project name, palette editor, typography and corners with live previews
 // (styled like Studio).
-import { useState } from 'react'
 import { FONTS, RADII, type FontId, type Radius } from '../../lib/config'
 import type { Palette, ProjectDoc } from '../projects/domain/project'
 import { PaletteEditor } from './color/PaletteEditor'
+import { LiveNameInput } from './LiveNameInput'
 
 const title = 'label text-mute'
 const pick = 'border border-line text-mute transition-colors hover:text-bone focus-visible:outline-2 focus-visible:outline-[#2f7bff] aria-pressed:border-[#2f7bff] aria-pressed:text-bone'
@@ -23,7 +23,7 @@ export function StylePanel({
 }) {
   return (
     <div className="grid gap-7">
-      <NameInput key={doc.name} value={doc.name} onCommit={onName} />
+      <NameInput value={doc.name} onCommit={onName} />
 
       <PaletteEditor palette={doc.palette} onChange={onPalette} />
 
@@ -60,23 +60,16 @@ export function StylePanel({
   )
 }
 
-/** Project name: Enter or blur commits, Escape restores. Remounted (key) when the name changes. */
+/** Project name, written through as you type (see LiveNameInput). */
 function NameInput({ value, onCommit }: { value: string; onCommit: (name: string) => void }) {
-  const [draft, setDraft] = useState(value)
-  const commit = () => (draft.trim() && draft !== value ? onCommit(draft) : setDraft(value))
   return (
     <div>
       <label htmlFor="style-name" className={title}>Nombre del proyecto</label>
-      <input
+      <LiveNameInput
         id="style-name"
-        value={draft}
+        value={value}
         maxLength={80}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') e.currentTarget.blur()
-          if (e.key === 'Escape') setDraft(value)
-        }}
+        onCommit={onCommit}
         className="mt-2 min-h-8 w-full border border-line bg-transparent px-2.5 py-1.5 text-[13px] text-bone focus:border-[#2f7bff] focus:outline-none"
       />
     </div>

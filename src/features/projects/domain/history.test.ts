@@ -46,13 +46,22 @@ describe('history', () => {
   it('discards the oldest state on step 51', () => {
     let h = start()
     const first = h.present
-    for (let i = 0; i < 51; i++) h = act(h, { type: 'rename', name: `N${i}` }).history
+    // Separate renames (a streak break between them), so each one is its own step.
+    for (let i = 0; i < 51; i++) h = { ...act(h, { type: 'rename', name: `N${i}` }).history, lastKey: undefined }
     expect(h.past).toHaveLength(50)
     expect(h.past[0]).not.toBe(first)
     for (let i = 0; i < 50; i++) h = undo(h)
     expect(canUndo(h)).toBe(false)
     expect(h.present.name).toBe('N0')
     valid(h)
+  })
+
+  it('undoes a name typed letter by letter at once', () => {
+    let h = start()
+    const before = h.present.name
+    for (const name of ['A', 'An', 'Ana']) h = act(h, { type: 'rename', name }).history
+    expect(h.past).toHaveLength(1)
+    expect(undo(h).present.name).toBe(before)
   })
 
   it('undoes ten keystrokes in one field at once', () => {

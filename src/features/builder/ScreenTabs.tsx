@@ -3,6 +3,7 @@
 import { PencilSimple, Plus, Trash } from '@phosphor-icons/react'
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { LIMITS, type Screen } from '../projects/domain/project'
+import { LiveNameInput } from './LiveNameInput'
 
 const tool = 'grid size-8 shrink-0 place-items-center text-mute transition-colors hover:text-bone disabled:opacity-35 disabled:hover:text-mute'
 
@@ -69,10 +70,8 @@ export function ScreenTabs({
             <NameInput
               key={s.id}
               value={s.name}
-              onDone={(name) => {
-                setEditing(null)
-                if (name !== null) onRename(s.id, name)
-              }}
+              onCommit={(name) => onRename(s.id, name)}
+              onDone={() => setEditing(null)}
             />
           ) : (
             <button
@@ -113,28 +112,17 @@ export function ScreenTabs({
   )
 }
 
-/** Inline name editor: Enter or blur commits, Escape cancels (null). */
-function NameInput({ value, onDone }: { value: string; onDone: (name: string | null) => void }) {
-  const [draft, setDraft] = useState(value)
-  const done = useRef(false)
-  const finish = (name: string | null) => {
-    if (done.current) return
-    done.current = true
-    onDone(name)
-  }
+/** Inline name editor, written through as you type; Enter, Escape (restores) or blur close it. */
+function NameInput({ value, onCommit, onDone }: { value: string; onCommit: (name: string) => void; onDone: () => void }) {
   return (
-    <input
+    <LiveNameInput
       autoFocus
       aria-label="Nombre de la pantalla"
-      value={draft}
+      value={value}
       maxLength={LIMITS.screenName.max}
-      onChange={(e) => setDraft(e.target.value)}
+      onCommit={onCommit}
+      onDone={onDone}
       onFocus={(e) => e.target.select()}
-      onBlur={() => finish(draft)}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') finish(draft)
-        if (e.key === 'Escape') finish(null)
-      }}
       className="w-36 shrink-0 self-center border-b border-[#2f7bff] bg-transparent px-2 py-1 text-[13px] text-bone focus:outline-none"
     />
   )
