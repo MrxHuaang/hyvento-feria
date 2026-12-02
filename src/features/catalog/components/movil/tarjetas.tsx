@@ -1,6 +1,6 @@
 import { Cards } from '@phosphor-icons/react'
 import { define } from '../../define'
-import { Hatch, muted } from '../../kit'
+import { Hatch, eyebrow, muted } from '../../kit'
 
 const items = [
   ['Combo del día', 'Sándwich, jugo y postre', '$ 18.000'],
@@ -14,7 +14,7 @@ export default define({
   platforms: ['movil'],
   category: 'contenido',
   name: 'Tarjetas',
-  hint: 'Tarjetas con imagen, vertical u horizontal',
+  hint: 'Tarjetas con imagen, nombre, detalle y precio, en cuadrícula o en lista',
   icon: Cards,
   fields: [
     { key: 'encabezado', label: 'Encabezado', kind: 'texto', max: 40 },
@@ -27,21 +27,22 @@ export default define({
   Render: ({ props }) => {
     const horizontal = props.disposicion === 'horizontal'
     return (
-      <div className="px-4 py-4 text-[var(--s-ink)]">
-        <p className="site-head mb-3 text-[length:1.15em] leading-tight">{props.encabezado}</p>
+      <div className="@container px-4 py-4 text-[var(--s-ink)]">
+        <p className={eyebrow}>Destacados</p>
+        <p className="site-head mb-3 text-[length:1.25em] leading-tight">{props.encabezado}</p>
         <div className={horizontal ? 'flex flex-col gap-3' : 'grid grid-cols-2 gap-3 @2xl:grid-cols-4'}>
           {items.map(([t, d, p], i) => (
             <div
               key={t}
-              className={`min-w-0 overflow-hidden border border-[var(--s-soft)] [border-radius:var(--s-r)] ${horizontal ? 'flex min-h-20' : ''}`}
+              className={`min-w-0 overflow-hidden bg-[var(--s-soft)] [border-radius:var(--s-r)] ${horizontal ? 'flex min-h-24' : ''}`}
             >
               <div className={horizontal ? 'w-24 shrink-0 @md:w-32' : ''}>
                 <Hatch className={horizontal ? 'h-full' : 'aspect-[4/3]'} />
               </div>
-              <div className="min-w-0 flex-1 p-3">
+              <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 p-3">
                 <p className="truncate text-[0.9em] font-semibold">{t}</p>
                 <p className={`truncate text-[0.75em] ${muted}`}>{i === 0 ? props.detalle : d}</p>
-                <p className="mt-1 text-[0.85em] font-semibold text-[var(--s-accent)]">{p}</p>
+                <p className="text-[0.9em] font-semibold text-[var(--s-brand)]">{p}</p>
               </div>
             </div>
           ))}

@@ -1,8 +1,8 @@
-import { ChatCircle, PaperPlaneRight } from '@phosphor-icons/react'
+import { CaretLeft, Checks, ChatCircle, PaperPlaneRight } from '@phosphor-icons/react'
 import { define } from '../../define'
-import { Hatch, muted } from '../../kit'
+import { Hatch, iconTap, muted } from '../../kit'
 
-const bubble = 'max-w-[80%] px-3 py-2 text-[0.85em] [border-radius:var(--s-r)] @md:max-w-[60%]'
+const bubble = 'max-w-[80%] px-4 py-2 text-[0.9em] [border-radius:var(--s-r)] @md:max-w-[60%]'
 
 export default define({
   id: 'movil.chat',
@@ -25,31 +25,37 @@ export default define({
   days: 4,
   Render: ({ props }) => (
     <div className="@container flex min-h-96 flex-col bg-[var(--s-bg)] text-[var(--s-ink)]">
-      <div className="flex min-h-14 items-center gap-3 border-b border-[var(--s-soft)] px-4">
-        <div className="h-9 w-9 shrink-0 overflow-hidden rounded-full"><Hatch className="h-full" /></div>
+      <div className="flex min-h-14 items-center gap-2 border-b border-[var(--s-soft)] pr-4">
+        <span className={iconTap}><CaretLeft aria-hidden="true" size={20} /></span>
+        <div className="relative size-10 shrink-0">
+          <div className="size-10 overflow-hidden rounded-full"><Hatch className="h-full" /></div>
+          <span className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-[var(--s-bg)] bg-[var(--s-brand)]" />
+        </div>
         <div className="min-w-0">
           <p className="truncate text-[0.9em] font-semibold">{props.contacto}</p>
-          <p className="text-[0.7em] text-[var(--s-brand)]">En línea</p>
+          <p className="text-[0.75em] text-[var(--s-brand)]">En línea</p>
         </div>
       </div>
       <div className="flex flex-1 flex-col gap-3 px-4 py-4 @md:px-8">
-        <p className={`text-center text-[0.7em] ${muted}`}>Hoy</p>
+        <p className={`text-center text-[0.75em] ${muted}`}>Hoy</p>
         <div className={`${bubble} self-start bg-[var(--s-soft)]`}>
           {props.mensaje}
           <span className={`mt-1 block text-[0.75em] ${muted}`}>10:02</span>
         </div>
         <div className={`${bubble} self-end bg-[var(--s-brand)] text-[var(--s-on-brand)]`}>
           {props.respuesta}
-          <span className="mt-1 block text-[0.75em] opacity-70">10:03</span>
+          <span className="mt-1 flex items-center justify-end gap-1 text-[0.75em] opacity-70">
+            10:03 <Checks aria-hidden="true" size={14} />
+          </span>
         </div>
         <div className={`${bubble} self-start bg-[var(--s-soft)]`}>
           Claro, ya lo reviso.
           <span className={`mt-1 block text-[0.75em] ${muted}`}>10:04</span>
         </div>
       </div>
-      <div className="flex items-center gap-2 border-t border-[var(--s-soft)] px-4 py-2">
-        <div className={`flex min-h-11 flex-1 items-center border border-[var(--s-soft)] px-4 text-[0.85em] [border-radius:var(--s-rb)] ${muted}`}>Escribe un mensaje</div>
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center bg-[var(--s-brand)] text-[var(--s-on-brand)] [border-radius:var(--s-rb)]">
+      <div className="flex items-center gap-2 border-t border-[var(--s-soft)] px-4 py-3">
+        <div className={`flex min-h-11 flex-1 items-center border border-[var(--s-soft)] px-4 text-[0.9em] [border-radius:var(--s-rb)] ${muted}`}>Escribe un mensaje</div>
+        <span className={`${iconTap} bg-[var(--s-brand)] text-[var(--s-on-brand)]`}>
           <PaperPlaneRight aria-hidden="true" size={20} weight="fill" />
         </span>
       </div>

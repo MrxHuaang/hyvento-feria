@@ -24,3 +24,15 @@ export function Hatch({ className = '' }: { className?: string }) {
     </svg>
   )
 }
+
+// Mobile pieces (8 pt grid, 44 px touch targets). Decorative spans, like `btn`.
+/** Small uppercase label above a title. */
+export const eyebrow = 'text-[0.7em] font-semibold uppercase tracking-[0.12em] text-[var(--s-accent)]'
+/** Full-width primary action, 44 px tall. */
+export const btnBlock =
+  'flex min-h-11 items-center justify-center bg-[var(--s-brand)] px-5 text-center text-[0.9em] font-semibold text-[var(--s-on-brand)] [border-radius:var(--s-rb)]'
+/** Secondary action on the soft surface, 44 px tall. */
+export const btnSoft =
+  'flex min-h-11 items-center justify-center bg-[var(--s-soft)] px-5 text-center text-[0.9em] font-semibold text-[var(--s-ink)] [border-radius:var(--s-rb)]'
+/** Round 44 px icon target. */
+export const iconTap = 'flex size-11 shrink-0 items-center justify-center rounded-full'

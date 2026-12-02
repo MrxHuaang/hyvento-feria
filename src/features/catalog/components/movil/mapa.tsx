@@ -1,13 +1,13 @@
-import { MapPin, NavigationArrow } from '@phosphor-icons/react'
+import { Clock, MapPin, NavigationArrow } from '@phosphor-icons/react'
 import { define } from '../../define'
-import { muted } from '../../kit'
+import { btnBlock, eyebrow, muted } from '../../kit'
 
 export default define({
   id: 'movil.mapa',
   platforms: ['movil'],
   category: 'contenido',
   name: 'Mapa',
-  hint: 'Mapa con ubicación y tarjeta de dirección',
+  hint: 'Mapa con el punto de la sede, botón de ubicación y tarjeta con dirección y horario',
   icon: MapPin,
   fields: [
     { key: 'lugar', label: 'Nombre del lugar', kind: 'texto', max: 50 },
@@ -27,16 +27,23 @@ export default define({
         <path d="M0 40 H120 M0 80 H120 M30 0 V160 M80 0 V160 M0 150 L120 20" fill="none" stroke="var(--s-bg)" strokeWidth="5" />
         <path d="M0 40 H120 M0 80 H120 M30 0 V160 M80 0 V160 M0 150 L120 20" fill="none" stroke="var(--s-ink)" strokeWidth="0.5" opacity="0.3" />
       </svg>
-      <span className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-full text-[var(--s-brand)]">
+      <span className="absolute left-1/2 top-[38%] -translate-x-1/2 -translate-y-full text-[var(--s-brand)] drop-shadow">
         <MapPin aria-hidden="true" size={44} weight="fill" />
       </span>
-      <span className="absolute right-4 top-4 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--s-bg)]">
-        <NavigationArrow aria-hidden="true" size={20} />
+      <span className="absolute right-4 top-4 flex size-11 items-center justify-center rounded-full bg-[var(--s-bg)] text-[var(--s-brand)] shadow">
+        <NavigationArrow aria-hidden="true" size={20} weight="fill" />
       </span>
-      <div className="absolute inset-x-4 bottom-4 flex flex-col gap-1 bg-[var(--s-bg)] p-4 [border-radius:var(--s-r)] @md:right-auto @md:w-80">
-        <p className="site-head text-[length:1.1em] leading-tight">{props.lugar}</p>
-        <p className={`text-[0.8em] ${muted}`}>{props.direccion}</p>
-        <p className="text-[0.75em] font-semibold text-[var(--s-brand)]">{props.horario}</p>
+      <div className="absolute inset-x-4 bottom-4 flex flex-col gap-3 bg-[var(--s-bg)] p-4 shadow [border-radius:var(--s-r)] @md:right-auto @md:w-80">
+        <div className="min-w-0">
+          <p className={eyebrow}>Nuestra sede</p>
+          <p className="site-head text-[length:1.25em] leading-tight">{props.lugar}</p>
+          <p className={`text-[0.8em] ${muted}`}>{props.direccion}</p>
+          <p className="mt-2 flex items-center gap-2 text-[0.75em] font-semibold text-[var(--s-brand)]">
+            <Clock aria-hidden="true" size={16} className="shrink-0" />
+            <span className="min-w-0">{props.horario}</span>
+          </p>
+        </div>
+        <span className={btnBlock}>Cómo llegar</span>
       </div>
     </div>
   ),

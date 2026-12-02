@@ -1,16 +1,24 @@
-import { SignIn } from '@phosphor-icons/react'
+import { Eye, SignIn } from '@phosphor-icons/react'
 import { define } from '../../define'
-import { btn, muted } from '../../kit'
+import { btnBlock, muted } from '../../kit'
 
 const name = (s: string) => [...s].slice(0, 30).join('') || 'tu cuenta'
 
 /** Maqueta de un campo: caja dibujada con span, sin input. */
-function Campo({ label, value, dots }: { label: string; value: string; dots?: boolean }) {
+function Campo({ label, value, dots, focus }: { label: string; value: string; dots?: boolean; focus?: boolean }) {
   return (
-    <div>
-      <p className="mb-1 text-[0.75em] font-semibold">{label}</p>
-      <div className="flex min-h-11 items-center border border-[var(--s-soft)] px-3 text-[0.9em] [border-radius:var(--s-rb)]">
-        <span className={`min-w-0 truncate ${muted}`}>{dots ? '••••••••' : value}</span>
+    <div className="flex flex-col gap-2">
+      <p className="text-[0.75em] font-semibold">{label}</p>
+      <div
+        className={`flex min-h-11 items-center gap-2 border px-4 text-[0.9em] [border-radius:var(--s-rb)] ${
+          focus
+            ? 'border-[var(--s-brand)] [box-shadow:0_0_0_3px_color-mix(in_srgb,var(--s-brand)_12%,transparent)]'
+            : 'border-[var(--s-soft)]'
+        }`}
+      >
+        <span className={`min-w-0 flex-1 truncate ${focus ? '' : muted}`}>{dots ? '••••••••' : value}</span>
+        {focus && <span className="h-5 w-px shrink-0 bg-[var(--s-brand)]" />}
+        {dots && <Eye aria-hidden="true" size={20} className="shrink-0 opacity-60" />}
       </div>
     </div>
   )
@@ -36,25 +44,25 @@ export default define({
   price: 200000,
   days: 2,
   Render: ({ props }) => (
-    <div className="mx-auto flex max-w-md flex-col gap-4 px-4 py-6 text-[var(--s-ink)] @md:py-10">
-      <div>
+    <div className="mx-auto flex max-w-md flex-col gap-4 px-4 py-6 text-[var(--s-ink)] @md:py-12">
+      <div className="flex flex-col gap-2">
         <p className="site-head text-[length:1.5em] leading-tight">{props.titulo}</p>
-        <p className={`mt-1 text-[0.85em] ${muted}`}>{props.subtitulo}</p>
+        <p className={`text-[0.9em] ${muted}`}>{props.subtitulo}</p>
       </div>
-      <Campo label="Correo electrónico" value="nombre@correo.com" />
+      <Campo label="Correo electrónico" value="nombre@correo.com" focus />
       <Campo label="Contraseña" value="" dots />
-      <span className="self-end text-[0.75em] font-semibold text-[var(--s-accent)]">¿Olvidaste tu contraseña?</span>
-      <span className={`${btn} flex min-h-11 items-center justify-center text-center text-[0.9em]`}>{props.boton}</span>
-      <div className="flex items-center gap-3 text-[0.7em] opacity-60">
+      <span className="flex min-h-11 items-center self-end text-[0.8em] font-semibold text-[var(--s-accent)]">¿Olvidaste tu contraseña?</span>
+      <span className={btnBlock}>{props.boton}</span>
+      <div className="flex items-center gap-3 text-[0.75em] opacity-60">
         <span className="h-px flex-1 bg-[var(--s-soft)]" />
         <span>o continúa con</span>
         <span className="h-px flex-1 bg-[var(--s-soft)]" />
       </div>
-      <div className="flex min-h-11 items-center justify-center border border-[var(--s-soft)] text-[0.85em] font-semibold [border-radius:var(--s-rb)]">
+      <div className="flex min-h-11 items-center justify-center border border-[var(--s-soft)] text-[0.9em] font-semibold [border-radius:var(--s-rb)]">
         Continuar con Google
       </div>
-      <p className={`text-center text-[0.75em] ${muted}`}>
-        ¿No tienes cuenta? <span className="font-semibold text-[var(--s-accent)]">Regístrate</span>
+      <p className={`flex min-h-11 items-center justify-center text-center text-[0.8em] ${muted}`}>
+        ¿No tienes cuenta?&nbsp;<span className="font-semibold text-[var(--s-accent)]">Regístrate</span>
       </p>
     </div>
   ),

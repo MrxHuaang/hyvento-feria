@@ -1,6 +1,6 @@
 import { CalendarCheck } from '@phosphor-icons/react'
 import { define } from '../../define'
-import { btn, muted } from '../../kit'
+import { btnBlock, eyebrow, muted } from '../../kit'
 
 const dias = [['Lun', '14'], ['Mar', '15'], ['Mié', '16'], ['Jue', '17'], ['Vie', '18'], ['Sáb', '19'], ['Dom', '20']]
 const horas = ['9:00', '10:30', '12:00', '2:30', '4:00', '5:30']
@@ -10,7 +10,7 @@ export default define({
   platforms: ['movil'],
   category: 'comercio',
   name: 'Reserva de turno',
-  hint: 'Días y horarios disponibles para agendar',
+  hint: 'Días, horarios disponibles (con uno elegido y otro agotado) y botón para confirmar',
   icon: CalendarCheck,
   fields: [
     { key: 'titulo', label: 'Título', kind: 'texto', max: 40 },
@@ -27,30 +27,30 @@ export default define({
           <p className="site-head text-[length:1.25em] leading-tight">{props.titulo}</p>
           <p className={`text-[0.8em] ${muted}`}>{props.servicio}</p>
         </div>
-        <p className="text-[0.7em] font-semibold uppercase tracking-widest opacity-60">Septiembre</p>
+        <p className={eyebrow}>Septiembre</p>
         <div className="grid grid-cols-7 gap-1 @md:gap-2">
           {dias.map(([d, n], i) => (
             <div
               key={d}
-              className={`flex min-h-11 flex-col items-center justify-center border text-[0.7em] [border-radius:var(--s-rb)] ${i === 2 ? 'border-[var(--s-brand)] bg-[var(--s-brand)] text-[var(--s-on-brand)]' : 'border-[var(--s-soft)]'}`}
+              className={`flex min-h-14 flex-col items-center justify-center text-[0.7em] [border-radius:var(--s-rb)] ${i === 2 ? 'bg-[var(--s-brand)] text-[var(--s-on-brand)]' : 'bg-[var(--s-soft)]'}`}
             >
               <span className="opacity-70">{d}</span>
               <span className="text-[1.3em] font-bold">{n}</span>
             </div>
           ))}
         </div>
-        <p className="text-[0.7em] font-semibold uppercase tracking-widest opacity-60">Horarios disponibles</p>
+        <p className={eyebrow}>Horarios disponibles</p>
         <div className="grid grid-cols-3 gap-2 @md:grid-cols-6">
           {horas.map((h, i) => (
             <span
               key={h}
-              className={`flex min-h-11 items-center justify-center border text-[0.8em] font-semibold [border-radius:var(--s-rb)] ${i === 1 ? 'border-[var(--s-brand)] text-[var(--s-brand)]' : 'border-[var(--s-soft)]'} ${i === 4 ? 'line-through opacity-40' : ''}`}
+              className={`flex min-h-11 items-center justify-center border text-[0.8em] font-semibold [border-radius:var(--s-rb)] ${i === 1 ? 'border-[var(--s-brand)] bg-[color-mix(in_srgb,var(--s-brand)_12%,transparent)] text-[var(--s-brand)]' : 'border-[var(--s-soft)]'} ${i === 4 ? 'line-through opacity-40' : ''}`}
             >
               {h}
             </span>
           ))}
         </div>
-        <span className={`${btn} flex min-h-11 items-center justify-center text-center`}>{props.accion}</span>
+        <span className={btnBlock}>{props.accion}</span>
       </div>
     </div>
   ),

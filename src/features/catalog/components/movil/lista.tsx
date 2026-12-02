@@ -1,6 +1,6 @@
 import { CaretRight, ListBullets } from '@phosphor-icons/react'
 import { define } from '../../define'
-import { Hatch, muted } from '../../kit'
+import { Hatch, eyebrow, muted } from '../../kit'
 
 const rows = [
   ['Pedido N.º 1042', 'Entregado hoy, 10:30 a. m.'],
@@ -25,16 +25,17 @@ export default define({
   days: 2,
   Render: ({ props }) => (
     <div className="text-[var(--s-ink)]">
-      <p className="px-4 pb-1 pt-4 text-[0.7em] font-semibold uppercase tracking-widest opacity-60">{props.encabezado}</p>
+      <p className={`px-4 pb-2 pt-4 ${eyebrow}`}>{props.encabezado}</p>
       {rows.map(([t, d], i) => (
-        <div key={t} className="flex min-h-11 items-center gap-3 border-b border-[var(--s-soft)] px-4 py-2">
-          <div className="h-11 w-11 shrink-0 overflow-hidden [border-radius:var(--s-rb)]">
+        <div key={t} className="flex min-h-14 items-center gap-3 border-b border-[var(--s-soft)] px-4 py-3">
+          <div className="size-11 shrink-0 overflow-hidden [border-radius:var(--s-rb)]">
             <Hatch className="h-full" />
           </div>
           <div className="min-w-0 flex-1">
             <p className="truncate text-[0.9em] font-semibold">{t}</p>
             <p className={`truncate text-[0.75em] ${muted}`}>{i === 0 ? props.detalle : d}</p>
           </div>
+          {i === 1 && <span className="size-2 shrink-0 rounded-full bg-[var(--s-brand)]" />}
           <CaretRight aria-hidden="true" size={16} className="shrink-0 opacity-40" />
         </div>
       ))}
