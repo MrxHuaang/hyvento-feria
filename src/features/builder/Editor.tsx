@@ -15,13 +15,14 @@ import {
   type Modifier,
 } from '@dnd-kit/core'
 import { getEventCoordinates } from '@dnd-kit/utilities'
-import { ArrowClockwise, Receipt } from '@phosphor-icons/react'
+import { ArrowClockwise, ArrowCounterClockwise, Receipt } from '@phosphor-icons/react'
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react'
 import { Link } from 'wouter'
 import { useSession } from '../auth/ui/AuthProvider'
 import { REGISTRY, lookup } from '../catalog/registry'
 import { newId, type Platform, type Project, type ProjectDoc, type Screen } from '../projects/domain/project'
-import { reduce, normalizeDoc, type Action } from '../projects/domain/reducer'
+import { applyAction, canRedo, canUndo, initHistory, redo, resetHistory, undo, type History } from '../projects/domain/history'
+import { normalizeDoc, type Action } from '../projects/domain/reducer'
 import { ProjectError, messageForProject } from '../projects/domain/repository'
 import { layout, motivoText, zoneOf } from '../projects/domain/zones'
 import { useProjects } from '../projects/ui/ProjectsProvider'
@@ -108,7 +109,8 @@ export function Editor({ id }: { id: string }) {
 // ---- Editor state: the document plus what the UI points at -------------------------------------------
 
 interface EditorState {
-  doc: ProjectDoc
+  doc: ProjectDoc // always h.present
+  h: History
   screenId: string
   selectedId: string | null
   note: string // last status-line message (aria-live)
@@ -120,26 +122,35 @@ type EditorEvent =
   | { type: 'screen'; id: string }
   | { type: 'load'; doc: ProjectDoc }
   | { type: 'note'; note: string }
+  | { type: 'undo' }
+  | { type: 'redo' }
+
+/** Shows `h.present`, keeping the screen and the selection when they still exist. */
+function show(s: EditorState, h: History, note: string): EditorState {
+  const doc = h.present
+  const screen = doc.screens.find((x) => x.id === s.screenId) ?? doc.screens[0]
+  const selectedId = screen.blocks.some((b) => b.id === s.selectedId) ? s.selectedId : null
+  return { ...s, h, doc, screenId: screen.id, selectedId, note }
+}
 
 function editorReducer(s: EditorState, e: EditorEvent): EditorState {
   if (e.type === 'select') return { ...s, selectedId: e.id }
   if (e.type === 'note') return { ...s, note: e.note }
   if (e.type === 'screen') return { ...s, screenId: e.id, selectedId: null }
-  if (e.type === 'load') {
-    if (e.doc === s.doc) return s
-    const keep = e.doc.screens.some((x) => x.id === s.screenId)
-    return { ...s, doc: e.doc, screenId: keep ? s.screenId : e.doc.screens[0].id, selectedId: null }
-  }
+  // A loaded doc (recovered draft, server version) is not an undoable step: the history restarts.
+  if (e.type === 'load') return e.doc === s.doc ? s : { ...show(s, resetHistory(s.h, e.doc), s.note), selectedId: null }
+  if (e.type === 'undo') return canUndo(s.h) ? show(s, undo(s.h), 'Se deshizo el último cambio') : s
+  if (e.type === 'redo') return canRedo(s.h) ? show(s, redo(s.h), 'Se rehízo el cambio') : s
 
   const a = e.action
-  const r = reduce(s.doc, a, lookup)
+  const { history, result: r } = applyAction(s.h, a, lookup)
   const screen = s.doc.screens.find((x) => x.id === s.screenId)
   const blockType = a.type === 'addBlock' ? a.blockType : screen?.blocks.find((b) => 'id' in a && b.id === a.id)?.type
   const name = blockType ? nameOf(blockType) : ''
   if (r.motivo) return { ...s, note: motivoText(r.motivo, lowerFirst(name)) }
   if (r.doc === s.doc) return s
 
-  const next = { ...s, doc: r.doc }
+  const next = { ...s, doc: r.doc, h: history }
   switch (a.type) {
     case 'addBlock': return { ...next, selectedId: r.id ?? null, note: `Se añadió «${name}»` }
     case 'duplicateBlock': return { ...next, selectedId: r.id ?? null, note: `Se duplicó «${name}»` }
@@ -215,7 +226,7 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
   const repo = useProjects()
   // Shows the normalized doc (components need normalized props). Same object as the stored one when nothing changed.
   const [start] = useState(() => (JSON.stringify(initial) === JSON.stringify(project.doc) ? project.doc : initial))
-  const [state, dispatch] = useReducer(editorReducer, { doc: start, screenId: start.screens[0].id, selectedId: null, note: '' })
+  const [state, dispatch] = useReducer(editorReducer, { doc: start, h: initHistory(start), screenId: start.screens[0].id, selectedId: null, note: '' })
   const { doc, selectedId } = state
   const screen: Screen = doc.screens.find((x) => x.id === state.screenId) ?? doc.screens[0]
   const edit = (action: Action) => dispatch({ type: 'edit', action })
@@ -238,6 +249,18 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
     if (action) edit(action)
   }
   const note = (text: string) => dispatch({ type: 'note', note: text })
+
+  // Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z; inside a text field they stay the field's own undo.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'z') return
+      if ((e.target as HTMLElement | null)?.closest?.('input, textarea, select, [contenteditable]')) return
+      e.preventDefault()
+      dispatch({ type: e.shiftKey ? 'redo' : 'undo' })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   // After a drop or a cancel the focus goes to the moved element, or to the block just added.
   const root = useRef<HTMLElement>(null)
@@ -414,6 +437,21 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
           <NameField key={doc.name} value={doc.name} onCommit={(name) => edit({ type: 'rename', name })} />
           <span className="label shrink-0 border border-line px-2 py-1 text-mute max-sm:hidden">{PLATFORM[doc.platform]}</span>
           <span className="hidden lg:block lg:flex-1" />
+          <div className="flex shrink-0">
+            {([['undo', 'Deshacer', ArrowCounterClockwise, canUndo(state.h)], ['redo', 'Rehacer', ArrowClockwise, canRedo(state.h)]] as const).map(([type, label, Icon, on]) => (
+              <button
+                key={type}
+                type="button"
+                onClick={() => dispatch({ type })}
+                disabled={!on}
+                aria-label={label}
+                title={`${label} (${type === 'undo' ? 'Ctrl+Z' : 'Ctrl+Mayús+Z'})`}
+                className="flex size-9 items-center justify-center border border-line text-bone transition-colors not-first:-ml-px hover:bg-bone hover:text-coal focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f7bff] disabled:cursor-not-allowed disabled:text-mute/50 disabled:hover:bg-transparent"
+              >
+                <Icon size={15} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
           <SaveStatus status={autosave.status} sinRespaldo={autosave.sinRespaldo} onRetry={autosave.retry} />
           <button
             type="button"
