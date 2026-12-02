@@ -34,8 +34,8 @@ export default define({
           </div>
         ))}
       </div>
-      <div className="mt-4 flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate opacity-55">{props.nota}</span>
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+        <span className="min-w-0 flex-1 basis-40 truncate opacity-55">{props.nota}</span>
         <span className="shrink-0 border border-[var(--s-soft)] px-3 py-1.5 [border-radius:var(--s-rb)]">Cancelar</span>
         <span className="shrink-0 bg-[var(--s-brand)] px-3 py-1.5 font-semibold text-[var(--s-on-brand)] [border-radius:var(--s-rb)]">{props.guardar}</span>
       </div>

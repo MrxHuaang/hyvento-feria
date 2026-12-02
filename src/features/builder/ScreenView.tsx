@@ -64,12 +64,14 @@ export function ScreenView({
         className={`flex h-full min-h-0 min-w-0 flex-col ${className}`}
       >
         {top.length > 0 && <div data-zone="superior" className="shrink-0">{top}</div>}
-        {/* side panel on the left; at phone width (frame container query) it becomes a top strip */}
-        <div className="flex min-h-0 min-w-0 flex-1 @max-md:flex-col">
+        {/* Side panel on the left only when the frame fits both (42rem, frame container query); below, a top
+            strip. The content zone is its own container: its blocks pick their wide variants by the room they
+            actually get, not by the frame's width (B1: 14 rem of side panel left them ~230 px). */}
+        <div className="flex min-h-0 min-w-0 flex-1 @max-2xl:flex-col">
           {side.length > 0 && (
-            <aside data-zone="lateral" className="w-56 shrink-0 overflow-y-auto @max-md:max-h-[40%] @max-md:w-full">{side}</aside>
+            <aside data-zone="lateral" className="w-56 shrink-0 overflow-y-auto @max-2xl:max-h-[40%] @max-2xl:w-full">{side}</aside>
           )}
-          <main data-zone="contenido" className="min-h-0 min-w-0 flex-1 overflow-y-auto">
+          <main data-zone="contenido" className="@container min-h-0 min-w-0 flex-1 overflow-y-auto">
             {empty ? (
               <p className="grid h-full min-h-40 place-items-center p-6 text-center text-sm opacity-50">Arrastra o toca un componente para empezar</p>
             ) : (

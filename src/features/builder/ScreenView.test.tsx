@@ -74,9 +74,18 @@ describe('ScreenView', () => {
     expect(dom.getByText('Arrastra o toca un componente para empezar')).toBeInTheDocument()
   })
 
-  it('el panel lateral pasa a franja con la container query del marco', () => {
+  // B1: at 1100 px the window frame is ~468 px. With the side panel beside it (14 rem) the content kept ~230 px
+  // while its blocks still read the frame's width (@md) and drew their wide variants, overflowing.
+  it('el panel lateral pasa a franja hasta que caben ambos (42rem) y el contenido es su propio contenedor', async () => {
     const { container } = view(mkDoc('escritorio', [blk('s', 't.side'), blk('h', 't.hero')]))
-    expect(container.querySelector('[data-zone="lateral"]')?.className).toContain('@max-md:w-full')
+    const side = container.querySelector('[data-zone="lateral"]')!
+    expect(side.className).toContain('@max-2xl:w-full')
+    expect(side.parentElement!.className).toContain('@max-2xl:flex-col')
+    expect(container.querySelector('[data-zone="contenido"]')!.className.split(' ')).toContain('@container')
+    // The side panel's compact variant switches at the same threshold as the strip.
+    const { default: panel } = await import('../catalog/components/escritorio/panel-lateral.tsx?raw')
+    expect(panel).not.toMatch(/@max-md:/)
+    expect(panel).toMatch(/@max-2xl:/)
   })
 
   it('el archivo no importa dnd-kit ni data', async () => {
