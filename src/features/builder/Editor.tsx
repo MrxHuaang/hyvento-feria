@@ -17,7 +17,7 @@ import {
 import { getEventCoordinates } from '@dnd-kit/utilities'
 import { ArrowClockwise, ArrowCounterClockwise, Receipt } from '@phosphor-icons/react'
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react'
-import { Link } from 'wouter'
+import { Link, useLocation } from 'wouter'
 import { useSession } from '../auth/ui/AuthProvider'
 import { REGISTRY, lookup } from '../catalog/registry'
 import { newId, type Platform, type Project, type ProjectDoc, type Screen } from '../projects/domain/project'
@@ -39,6 +39,7 @@ import { SaveStatus } from './SaveStatus'
 import { ScreenTabs } from './ScreenTabs'
 import { StylePanel } from './StylePanel'
 import { Summary } from './Summary'
+import { listDrafts, removeDraft } from './drafts'
 import { useAutosave } from './useAutosave'
 import { useEntrance } from './useBuildAnimation'
 
@@ -48,7 +49,8 @@ const nameOf = (type: string) => REGISTRY.get(type)?.name ?? 'Componente no disp
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1)
 
 
-type Load = { kind: 'loading' } | { kind: 'missing' } | { kind: 'error'; message: string } | { kind: 'ready'; project: Project; doc: ProjectDoc }
+type Rescue = { doc: ProjectDoc; draftId: string }
+type Load = { kind: 'loading' } | { kind: 'missing'; rescue?: Rescue } | { kind: 'error'; message: string } | { kind: 'ready'; project: Project; doc: ProjectDoc }
 
 export function Editor({ id }: { id: string }) {
   const repo = useProjects()
@@ -76,7 +78,16 @@ export function Editor({ id }: { id: string }) {
     }
   }, [repo, id, key])
 
-  if (load.kind === 'ready' && userId) return <Workbench key={load.project.id} userId={userId} project={load.project} initial={load.doc} />
+  if (load.kind === 'ready' && userId)
+    return (
+      <Workbench
+        key={load.project.id}
+        userId={userId}
+        project={load.project}
+        initial={load.doc}
+        onGone={(rescue) => setResult({ key, load: { kind: 'missing', rescue } })}
+      />
+    )
   return (
     <main className="grid min-h-[calc(100dvh-3.6875rem)] place-items-center bg-coal px-6 text-bone">
       {(load.kind === 'loading' || load.kind === 'ready') && (
@@ -88,6 +99,7 @@ export function Editor({ id }: { id: string }) {
         <div className="max-w-md text-center">
           <h1 className="deco text-3xl">No encontramos ese proyecto</h1>
           <p className="mt-4 text-mute">Puede que se haya eliminado o que pertenezca a otra cuenta.</p>
+          {userId && <Orphan userId={userId} id={id} rescue={load.rescue} />}
           <Link href="/app" className="btn mt-8">
             Volver a mis proyectos
           </Link>
@@ -104,6 +116,38 @@ export function Editor({ id }: { id: string }) {
         </div>
       )}
     </main>
+  )
+}
+
+/** Unsaved changes of a project that no longer exists: offered as a new project; the draft stays until it is created. */
+function Orphan({ userId, id, rescue }: { userId: string; id: string; rescue?: Rescue }) {
+  const repo = useProjects()
+  const [, navigate] = useLocation()
+  const [found] = useState<Rescue | undefined>(() => rescue ?? listDrafts(userId, id)[0])
+  const [state, setState] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null })
+  if (!found) return null
+  const save = async () => {
+    setState({ busy: true, error: null })
+    try {
+      const created = await repo.create(found.doc)
+      removeDraft(userId, id, found.draftId)
+      navigate(`/app/p/${created.id}`)
+    } catch (e) {
+      setState({ busy: false, error: e instanceof ProjectError ? e.message : messageForProject('desconocido') })
+    }
+  }
+  return (
+    <div className="mt-6 border border-line p-4 text-left">
+      <p>Tienes cambios sin guardar de «{found.doc.name}» en este equipo.</p>
+      <button type="button" className="btn btn-solid mt-4" disabled={state.busy} onClick={() => void save()}>
+        Guardarlos como proyecto nuevo
+      </button>
+      {state.error && (
+        <p role="alert" className="mt-3 text-sm">
+          {state.error}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -223,7 +267,7 @@ const NEW = 'nuevo' // focus target: the block just added (the selected one afte
 // Focusable part of a drag source: the card, the block's selectable element, the row's handle.
 const focusSelector = (id: string) => `[data-dnd="${id}"]${id.startsWith('blk:') ? ' > [role="button"]' : id.startsWith('lay:') ? ' button' : ''}`
 
-function Workbench({ userId, project, initial }: { userId: string; project: Project; initial: ProjectDoc }) {
+function Workbench({ userId, project, initial, onGone }: { userId: string; project: Project; initial: ProjectDoc; onGone: (rescue: Rescue) => void }) {
   const repo = useProjects()
   // Shows the normalized doc (components need normalized props). Same object as the stored one when nothing changed.
   const [start] = useState(() => (JSON.stringify(initial) === JSON.stringify(project.doc) ? project.doc : initial))
@@ -237,6 +281,12 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
   // (SaveDialogs calls onReady), so a doc that normalization changed is saved as an edit.
   const [ready, setReady] = useState(false)
   const autosave = useAutosave({ userId, projectId: project.id, draftId, doc: ready ? doc : project.doc, baseUpdatedAt: project.updatedAt, repo })
+  // Deleted while editing: the missing-project screen takes over with these changes (also when there is no local backup).
+  const gone = autosave.gone
+  useEffect(() => {
+    if (gone) onGone({ doc, draftId })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the save finds the project gone
+  }, [gone])
 
   // Library: under the chosen block when it shares the new block's zone, else at the end of the zone.
   const add = (type: string) => {

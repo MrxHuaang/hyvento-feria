@@ -3,6 +3,7 @@
 //   const a = useAutosave({ userId, projectId, draftId, doc, baseUpdatedAt, repo })
 //   a.status          'guardado' | 'guardando' | 'pendiente' | 'error' | 'conflicto'
 //   a.sinRespaldo     true when the last draft write failed (storage full or blocked)
+//   a.gone            true once a save found the project deleted: no more retries, the draft stays
 //   a.baseUpdatedAt   server version the current edits are based on
 //   a.retry()         saves now after an 'error' (automatic retries back off up to 30 s)
 //   a.flush()         saves pending edits now; resolves true if everything is saved
@@ -32,7 +33,7 @@ export interface AutosaveOptions {
   repo: ProjectRepository
 }
 
-interface Snapshot { status: SaveStatus; sinRespaldo: boolean; baseUpdatedAt: string }
+interface Snapshot { status: SaveStatus; sinRespaldo: boolean; baseUpdatedAt: string; gone: boolean }
 
 export const SAVE_DELAY = 1500
 export const RETRY_MAX = 30_000
@@ -49,11 +50,12 @@ function createSession(o: AutosaveOptions, emit: (s: Snapshot) => void) {
   let timer: ReturnType<typeof setTimeout> | undefined
   let attempts = 0
   let disposed = false
+  let gone = false
 
   const dirty = () => rev > savedRev
   const set = (s: SaveStatus) => {
     status = s
-    if (!disposed) emit({ status, sinRespaldo, baseUpdatedAt: base })
+    if (!disposed) emit({ status, sinRespaldo, baseUpdatedAt: base, gone })
   }
   const backup = () => {
     sinRespaldo = !writeDraft(userId, projectId, draftId, { doc, baseUpdatedAt: base })
@@ -67,7 +69,7 @@ function createSession(o: AutosaveOptions, emit: (s: Snapshot) => void) {
   }
 
   function run(): void {
-    if (inFlight || status === 'conflicto') return
+    if (inFlight || gone || status === 'conflicto') return
     if (!dirty()) return set('guardado')
     const sentRev = rev
     // new Promise turns a synchronous throw from the adapter into a rejection.
@@ -90,6 +92,13 @@ function createSession(o: AutosaveOptions, emit: (s: Snapshot) => void) {
       (e: unknown) => {
         inFlight = null
         if (disposed) return
+        if (e instanceof ProjectError && e.code === 'no-encontrado') {
+          // Deleted (elsewhere) while editing: retrying cannot help; the editor offers a new project.
+          gone = true
+          clearTimeout(timer)
+          timer = undefined
+          return set('error')
+        }
         if (e instanceof ProjectError && e.code === 'conflicto') {
           clearTimeout(timer)
           timer = undefined
@@ -104,12 +113,13 @@ function createSession(o: AutosaveOptions, emit: (s: Snapshot) => void) {
   }
 
   return {
-    snapshot: (): Snapshot => ({ status, sinRespaldo, baseUpdatedAt: base }),
+    snapshot: (): Snapshot => ({ status, sinRespaldo, baseUpdatedAt: base, gone }),
     edit(next: ProjectDoc) {
       if (next === doc) return
       doc = next
       rev++
       backup()
+      if (gone) return set('error')
       if (status === 'conflicto') return set('conflicto') // keep the draft, wait for a decision
       schedule(SAVE_DELAY)
       set(inFlight ? 'guardando' : 'pendiente')
@@ -156,7 +166,7 @@ function createSession(o: AutosaveOptions, emit: (s: Snapshot) => void) {
 export function useAutosave(o: AutosaveOptions) {
   const { userId, projectId, draftId, doc, repo } = o
   const session = useRef<ReturnType<typeof createSession> | null>(null)
-  const [snap, setSnap] = useState<Snapshot>(() => ({ status: 'guardado', sinRespaldo: false, baseUpdatedAt: o.baseUpdatedAt }))
+  const [snap, setSnap] = useState<Snapshot>(() => ({ status: 'guardado', sinRespaldo: false, baseUpdatedAt: o.baseUpdatedAt, gone: false }))
 
   useEffect(() => {
     // Reads doc and baseUpdatedAt of the render that starts the session.

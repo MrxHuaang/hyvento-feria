@@ -362,6 +362,36 @@ describe('Editor · guardado automático', () => {
     }
   })
 
+  it('si otro elimina el proyecto mientras se edita, deja de reintentar y ofrece guardarlo como proyecto nuevo', async () => {
+    const { r, p } = await create('movil')
+    const save = vi.spyOn(r, 'save')
+    const { history } = mount(p.id, r)
+    await screen.findByRole('region', { name: 'Lienzo' })
+    await r.remove(p.id) // another tab
+    await user.click(card('Lista'))
+    await wait(SAVE_DELAY)
+    expect(await dialog('No encontramos ese proyecto')).toBeInTheDocument()
+    const calls = save.mock.calls.length
+    await wait(60_000)
+    expect(save.mock.calls.length).toBe(calls)
+    expect(listDrafts(USER, p.id)).toHaveLength(1)
+    await user.click(screen.getByRole('button', { name: 'Guardarlos como proyecto nuevo' }))
+    await waitFor(() => expect(history.at(-1)).not.toBe(`/app/p/${p.id}`))
+    const id = history.at(-1)!.split('/').at(-1)!
+    expect(await blocksOf(r, id)).toEqual(['movil.lista'])
+    expect(listDrafts(USER, p.id)).toEqual([])
+  })
+
+  it('al volver al enlace de un proyecto eliminado ofrece el borrador que quedó', async () => {
+    const { r, p } = await create('movil')
+    await r.remove(p.id)
+    writeDraft(USER, p.id, 'otra', { doc: { ...p.doc, name: 'Huérfano' }, baseUpdatedAt: p.updatedAt })
+    mount(p.id, r)
+    await dialog('No encontramos ese proyecto')
+    expect(screen.getByText(/Huérfano/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Guardarlos como proyecto nuevo' })).toBeInTheDocument()
+  })
+
   describe('dos editores sobre el mismo proyecto', () => {
     async function race() {
       const { r, p } = await create('movil')
