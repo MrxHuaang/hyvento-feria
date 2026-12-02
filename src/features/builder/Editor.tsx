@@ -40,6 +40,7 @@ import { ScreenTabs } from './ScreenTabs'
 import { StylePanel } from './StylePanel'
 import { Summary } from './Summary'
 import { useAutosave } from './useAutosave'
+import { useEntrance } from './useBuildAnimation'
 
 // 3.6875rem is AppShell's sticky header: the editor fills the rest of the viewport without page scroll.
 const PLATFORM: Record<Platform, string> = { web: 'Web', escritorio: 'Escritorio', movil: 'Móvil' }
@@ -264,6 +265,7 @@ function Workbench({ userId, project, initial }: { userId: string; project: Proj
 
   // After a drop or a cancel the focus goes to the moved element, or to the block just added.
   const root = useRef<HTMLElement>(null)
+  useEntrance(root)
   const focusNext = useRef<string | null>(null)
   useEffect(() => {
     const target = focusNext.current

@@ -14,6 +14,7 @@ import type { Action } from '../projects/domain/reducer'
 import { canAdd, layout, zoneOf, type Zone } from '../projects/domain/zones'
 import { blkId, parseId, zoneId } from './dnd/ids'
 import { FrameFor, ScreenView } from './ScreenView'
+import { useBuildAnimation } from './useBuildAnimation'
 
 export type BlockAction = 'up' | 'down' | 'duplicate' | 'hide' | 'remove'
 
@@ -81,6 +82,7 @@ export function Canvas({
 }) {
   // The chosen block (just added from the library, or picked in Capas) scrolls into view.
   const root = useRef<HTMLDivElement>(null)
+  useBuildAnimation(root, screen)
   useEffect(() => {
     if (selectedId) root.current?.querySelector(`[data-canvas-block="${selectedId}"]`)?.scrollIntoView({ block: 'nearest' })
   }, [selectedId])
