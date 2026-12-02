@@ -403,6 +403,40 @@ textarea.field {
   outline: 3px solid #2f7bff;
 }
 
+/* Scrollbars: a thin rail in the page's palette; inside a mockup (.site, builder [data-zone])
+   it takes the project's own colours. Standard props for Chrome/Firefox,
+   ::-webkit-scrollbar for Safari. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(244 235 217 / 0.28) transparent;
+}
+.site,
+.site *,
+[data-zone],
+[data-zone] * {
+  scrollbar-color: color-mix(in srgb, var(--s-ink) 22%, transparent) transparent;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(244 235 217 / 0.28);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgb(244 235 217 / 0.45);
+}
+.site ::-webkit-scrollbar-thumb,
+.site::-webkit-scrollbar-thumb,
+[data-zone]::-webkit-scrollbar-thumb,
+[data-zone] ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--s-ink) 22%, transparent);
+}
+
 .no-scrollbar {
   scrollbar-width: none;
 }
