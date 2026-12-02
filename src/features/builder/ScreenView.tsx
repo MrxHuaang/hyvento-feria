@@ -79,9 +79,13 @@ export function ScreenView({
               main
             )}
           </main>
-          {/* Floating layer (an assistant button): over the content, above the bottom bar. */}
+          {/* Floating layer (an assistant button): over the content, above the bottom bar. The outer layer spans
+              the row and is a size container that lets clicks through: its blocks size themselves with cqw/cqh so
+              they never leave the frame, however short the row is. */}
           {float.length > 0 && (
-            <div data-zone="flotante" className="absolute right-3 bottom-3 z-10 flex max-w-[calc(100%-1.5rem)] flex-col items-end gap-2">{float}</div>
+            <div className="pointer-events-none absolute inset-3 z-10 flex flex-col items-end justify-end [container-type:size]">
+              <div data-zone="flotante" className="pointer-events-auto flex max-w-full flex-col items-end gap-2">{float}</div>
+            </div>
           )}
         </div>
         {bottom.length > 0 && <div data-zone="inferior" className="shrink-0">{bottom}</div>}

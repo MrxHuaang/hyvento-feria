@@ -42,7 +42,7 @@ describe('ScreenView', () => {
 
   it('la zona flotante va sobre el contenido, dentro de su fila y antes de la zona inferior', () => {
     const { container } = view(mkDoc('movil', [blk('a', 't.fab'), blk('f', 't.foot'), blk('h', 't.hero')]))
-    const float = container.querySelector<HTMLElement>('[data-zone="flotante"]')!
+    const float = container.querySelector<HTMLElement>('[data-zone="flotante"]')!.parentElement! // its size-container layer
     expect(float.className).toMatch(/absolute/)
     expect(float.parentElement).toBe(container.querySelector('[data-zone="contenido"]')!.parentElement)
     expect(float.parentElement!.className).toMatch(/relative/)
