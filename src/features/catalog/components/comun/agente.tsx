@@ -4,7 +4,8 @@ import { muted } from '../../kit'
 
 // Floating assistant button: a mock-up, it answers nothing. Lives in the `flotante` zone (bottom right,
 // over the content and above the bottom bar), a size container: the bubble and the chat take at most the
-// height left above the button (100cqh minus the button and the gap) and give up their middle first.
+// height left above the button (100cqh minus the button and the gap) and give up their middle first; in a
+// row too low for them (compact version) only the button shows.
 const fab = 'relative flex size-14 shrink-0 items-center justify-center rounded-full bg-[var(--s-brand)] text-[var(--s-on-brand)] shadow-[0_8px_24px_color-mix(in_srgb,var(--s-ink)_28%,transparent)]'
 const above = 'max-h-[calc(100cqh-4.25rem)] overflow-hidden' // 3.5rem button + 0.75rem gap
 const card = 'border border-[var(--s-soft)] bg-[var(--s-bg)] text-[var(--s-ink)] shadow-[0_12px_32px_color-mix(in_srgb,var(--s-ink)_18%,transparent)] [border-radius:var(--s-r)]'
@@ -42,7 +43,7 @@ export default define({
     return (
       <div className="flex flex-col items-end gap-3">
         {props.variante === 'saludo' && (
-          <div className={`${card} ${above} flex max-w-[min(16rem,100cqw)] items-start gap-2 p-3`}>
+          <div className={`${card} ${above} flex max-w-[min(16rem,100cqw)] items-start gap-2 p-3 [@container_(max-height:9rem)]:hidden`}>
             <Avatar />
             <div className="min-w-0">
               <p className="truncate text-[0.75em] font-semibold">{props.nombre}</p>
@@ -51,7 +52,7 @@ export default define({
           </div>
         )}
         {open && (
-          <div className={`${card} ${above} flex w-[min(18rem,100cqw)] flex-col`}>
+          <div className={`${card} ${above} flex w-[min(18rem,100cqw)] flex-col [@container_(max-height:12rem)]:hidden`}>
             <div className="flex min-h-14 shrink-0 items-center gap-2 bg-[var(--s-brand)] px-3 text-[var(--s-on-brand)]">
               <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--s-on-brand)_18%,transparent)]">
                 <Sparkle aria-hidden="true" size={16} weight="fill" />
