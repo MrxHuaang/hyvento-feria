@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Router, Switch } from 'wouter'
 import { memoryLocation } from 'wouter/memory-location'
@@ -11,7 +11,7 @@ import { createMemoryProjects } from '../projects/data/memoryProjects'
 import { newBlock, newProject, type Block, type Platform } from '../projects/domain/project'
 import { ProjectError, type ProjectRepository } from '../projects/domain/repository'
 import { ProjectsProvider } from '../projects/ui/ProjectsProvider'
-import { listDrafts, writeDraft } from './drafts'
+import { draftKey, listDrafts, writeDraft } from './drafts'
 import { Editor } from './Editor'
 import { SAVE_DELAY } from './useAutosave'
 
@@ -284,6 +284,82 @@ describe('Editor · guardado automático', () => {
     await wait(SAVE_DELAY)
     await waitFor(async () => expect((await r.get(p.id)).doc.name).toBe('Mía'))
     expect(await screen.findByText('Guardado')).toBeInTheDocument()
+  })
+
+  it('al abrir la recuperación el foco está en «Recuperar» e Intro recupera', async () => {
+    const { r, p } = await create('movil')
+    writeDraft(USER, p.id, 'otra', { doc: { ...p.doc, name: 'Borrador' }, baseUpdatedAt: p.updatedAt })
+    mount(p.id, r)
+    await dialog('Recuperar cambios sin guardar')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Recuperar' }))
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('textbox', { name: 'Nombre del proyecto' })).toHaveValue('Borrador')
+  })
+
+  it('el conflicto al abrir enfoca el título: Intro no elige ninguna versión', async () => {
+    const { r, p } = await create('movil')
+    writeDraft(USER, p.id, 'otra', { doc: { ...p.doc, name: 'Mía' }, baseUpdatedAt: 'una-version-anterior' })
+    mount(p.id, r)
+    const title = await dialog('Hay una versión guardada más reciente')
+    expect(document.activeElement).toBe(title)
+    await user.keyboard('{Enter}')
+    expect(listDrafts(USER, p.id)).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: 'Hay una versión guardada más reciente' })).toBeInTheDocument()
+  })
+
+  it('si el borrador cambió después de abrir el diálogo, descartar no lo borra y vuelve a ofrecerlo', async () => {
+    const { r, p } = await create('movil')
+    writeDraft(USER, p.id, 'otra', { doc: { ...p.doc, name: 'Primera' }, baseUpdatedAt: p.updatedAt })
+    mount(p.id, r)
+    await dialog('Recuperar cambios sin guardar')
+    await wait(5)
+    writeDraft(USER, p.id, 'otra', { doc: { ...p.doc, name: 'Posterior' }, baseUpdatedAt: p.updatedAt }) // the other tab keeps editing
+    await user.click(screen.getByRole('button', { name: 'Descartar' }))
+    expect(listDrafts(USER, p.id).map((d) => d.doc.name)).toEqual(['Posterior'])
+    expect(screen.getByRole('heading', { name: 'Recuperar cambios sin guardar' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Recuperar' }))
+    expect(screen.getByRole('textbox', { name: 'Nombre del proyecto' })).toHaveValue('Posterior')
+  })
+
+  it('recuperar conserva el borrador original hasta guardar la copia (sin red y sin almacenamiento)', async () => {
+    const { r, p } = await create('movil')
+    writeDraft(USER, p.id, 'otra', { doc: { ...p.doc, name: 'Recuperado' }, baseUpdatedAt: p.updatedAt })
+    const f = flaky(r)
+    mount(p.id, f.repo)
+    await dialog('Recuperar cambios sin guardar')
+    blockLocalStorage()
+    await user.click(screen.getByRole('button', { name: 'Recuperar' }))
+    await wait(SAVE_DELAY)
+    expect(await screen.findByText('Sin guardar ·')).toBeInTheDocument()
+    expect(listDrafts(USER, p.id).map((d) => d.draftId)).toEqual(['otra'])
+    f.state.fail = false
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(await screen.findByText('Guardado')).toBeInTheDocument()
+    await waitFor(() => expect(listDrafts(USER, p.id)).toEqual([]))
+  })
+
+  it('no ofrece el borrador que un editor abierto (en otra pestaña) todavía tiene', async () => {
+    const { r, p } = await create('movil')
+    writeDraft(USER, p.id, 'otra', { doc: { ...p.doc, name: 'De la otra pestaña' }, baseUpdatedAt: p.updatedAt })
+    const held = new Set([draftKey(USER, p.id, 'otra')])
+    const locks = {
+      request: (name: string, _o: unknown, cb: () => Promise<void>) => (held.add(name), cb()),
+      query: async () => ({ held: [...held].map((name) => ({ name })) }),
+    }
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { locks }))
+    try {
+      mount(p.id, r)
+      await screen.findByRole('region', { name: 'Lienzo' })
+      await wait(10)
+      expect(screen.queryByRole('heading', { name: 'Recuperar cambios sin guardar' })).toBeNull()
+      expect(listDrafts(USER, p.id).map((d) => d.draftId)).toEqual(['otra'])
+      held.delete(draftKey(USER, p.id, 'otra')) // that editor closed: the draft is offered on the next open
+      cleanup()
+      mount(p.id, r)
+      expect(await dialog('Recuperar cambios sin guardar')).toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   describe('dos editores sobre el mismo proyecto', () => {

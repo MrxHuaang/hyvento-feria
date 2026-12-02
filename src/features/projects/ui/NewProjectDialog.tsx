@@ -8,6 +8,8 @@ import { useProjects } from './ProjectsProvider.tsx'
 /**
  * Native modal <dialog>. Escape asks to close (the parent's state decides); on close focus goes
  * back to whatever opened it. Children mount only while open, so forms start clean each time.
+ * The element marked `data-autofocus` gets the focus once the dialog is open (autoFocus on a dialog that
+ * is still closed is not reliable: the browser may give the focus to the first button instead).
  */
 export function Modal({ open, onClose, labelledBy, children }: { open: boolean; onClose: () => void; labelledBy: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
@@ -16,6 +18,7 @@ export function Modal({ open, onClose, labelledBy, children }: { open: boolean; 
     if (!d || !open) return
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     d.showModal()
+    d.querySelector<HTMLElement>('[data-autofocus]')?.focus()
     return () => {
       d.close()
       opener?.focus()

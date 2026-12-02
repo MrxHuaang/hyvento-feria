@@ -6,21 +6,25 @@ import { lookup } from '../catalog/registry'
 import type { Project, ProjectDoc } from '../projects/domain/project'
 import { normalizeDoc } from '../projects/domain/reducer'
 import { Modal } from '../projects/ui/NewProjectDialog'
-import { listDrafts, recoverable, removeDraft, type Draft } from './drafts'
+import { hasLocks, listDrafts, readDraft, recoverable, recoverableDrafts, removeDraft, type Draft } from './drafts'
 import type { useAutosave } from './useAutosave'
 
 type Autosave = ReturnType<typeof useAutosave>
 type Choice = { label: string; onClick: () => void; solid?: boolean; focus?: boolean }
 
+/** The choice marked `focus` starts focused; with none, the title does, so Enter never picks a destructive choice. */
 function Decision({ open, title, text, choices, busy = false, onCancel }: { open: boolean; title: string; text: ReactNode; choices: Choice[]; busy?: boolean; onCancel?: () => void }) {
   const id = useId()
+  const titleFocus = !choices.some((c) => c.focus)
   return (
     <Modal open={open} onClose={onCancel ?? (() => {})} labelledBy={id}>
-      <h2 id={id} className="deco text-2xl sm:text-3xl">{title}</h2>
+      <h2 id={id} className="deco text-2xl outline-none sm:text-3xl" tabIndex={titleFocus ? -1 : undefined} data-autofocus={titleFocus || undefined}>
+        {title}
+      </h2>
       <p className="mt-4 text-mute">{text}</p>
       <div className="mt-6 flex flex-wrap justify-end gap-3">
         {choices.map((c) => (
-          <button key={c.label} type="button" className={`btn ${c.solid ? 'btn-solid' : ''}`} disabled={busy} onClick={c.onClick} autoFocus={c.focus}>
+          <button key={c.label} type="button" className={`btn ${c.solid ? 'btn-solid' : ''}`} disabled={busy} onClick={c.onClick} data-autofocus={c.focus || undefined}>
             {c.label}
           </button>
         ))}
@@ -63,17 +67,47 @@ function shown(doc: ProjectDoc): ProjectDoc {
 export function SaveDialogs({ userId, project, autosave, onReady, onLoad }: Props) {
   const { status, sinRespaldo, flush, resolveConflict } = autosave
 
-  // ---- On open: the newest pending draft of this project (older ones are offered on later opens).
-  const [offer, setOffer] = useState<Draft & { draftId: string } | null>(() => listDrafts(userId, project.id)[0] ?? null)
+  // ---- On open: the newest pending draft of this project that no open editor owns (older ones are offered
+  // on later opens). With Web Locks that check is asynchronous: undefined while it runs.
+  const [offer, setOffer] = useState<Draft & { draftId: string } | null | undefined>(() =>
+    hasLocks() ? undefined : (listDrafts(userId, project.id)[0] ?? null),
+  )
   useEffect(() => {
-    if (!offer) onReady()
+    let live = true
+    if (offer === undefined)
+      void recoverableDrafts(userId, project.id).then((list) => {
+        if (!live) return
+        setOffer(list[0] ?? null)
+        if (!list[0]) onReady()
+      })
+    else if (!offer) onReady()
+    return () => {
+      live = false
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
   }, [])
+  // A recovered draft stays in storage until the autosave has saved its copy to the server.
+  const [recovered, setRecovered] = useState<string | null>(null)
+  const sawUnsaved = useRef(false)
+  useEffect(() => {
+    if (!recovered) return
+    if (status !== 'guardado') sawUnsaved.current = true
+    else if (sawUnsaved.current) {
+      removeDraft(userId, project.id, recovered)
+      // eslint-disable-next-line react/set-state-in-effect -- one-shot cleanup once the copy is saved
+      setRecovered(null)
+    }
+  }, [recovered, status, userId, project.id])
   const decide = (recover: boolean) => {
     if (!offer) return
-    removeDraft(userId, project.id, offer.draftId)
+    // The draft changed since it was shown (someone is still writing it): show the current one instead.
+    const now = readDraft(userId, project.id, offer.draftId)
+    if (now && now.savedAt !== offer.savedAt) return setOffer({ ...now, draftId: offer.draftId })
     setOffer(null)
-    if (recover) onLoad(normalizeDoc(offer.doc, lookup)) // saved over the current base by the autosave
+    if (recover) {
+      setRecovered(offer.draftId)
+      onLoad(normalizeDoc(offer.doc, lookup)) // saved over the current base by the autosave
+    } else removeDraft(userId, project.id, offer.draftId)
     onReady()
   }
 

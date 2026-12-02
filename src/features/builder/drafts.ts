@@ -11,6 +11,38 @@ export interface Draft {
 }
 
 const prefix = (user: string, project: string) => `borrador:${user}:${project}:`
+/** Storage key of a draft; also the name of the Web Lock its editor holds while it is open. */
+export const draftKey = (user: string, project: string, draftId: string) => prefix(user, project) + draftId
+
+type Locks = Pick<LockManager, 'request' | 'query'>
+const locks = (): Locks | undefined => (globalThis.navigator as { locks?: Locks } | undefined)?.locks
+export const hasLocks = () => locks() !== undefined
+
+/** Marks a draft as owned by an open editor, in every tab, until the returned release runs. */
+export function holdDraft(user: string, project: string, draftId: string): () => void {
+  const lm = locks()
+  if (!lm) return () => {}
+  const stop = new AbortController()
+  let release = () => {}
+  lm.request(draftKey(user, project, draftId), { signal: stop.signal }, () => new Promise<void>((ok) => (release = ok))).catch(() => {})
+  return () => {
+    stop.abort()
+    release()
+  }
+}
+
+/** listDrafts without the drafts an open editor (this tab or another) still owns. */
+export async function recoverableDrafts(user: string, project: string): Promise<Array<Draft & { draftId: string }>> {
+  const all = listDrafts(user, project)
+  const lm = locks()
+  if (!lm) return all
+  try {
+    const busy = new Set(((await lm.query()).held ?? []).map((l) => l.name))
+    return all.filter((d) => !busy.has(draftKey(user, project, d.draftId)))
+  } catch {
+    return all
+  }
+}
 
 function parseDraft(raw: string | null): Draft | null {
   if (raw === null) return null

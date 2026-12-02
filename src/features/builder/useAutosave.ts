@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Project, ProjectDoc } from '../projects/domain/project'
 import { ProjectError } from '../projects/domain/repository'
 import type { ProjectRepository } from '../projects/domain/repository'
-import { removeDraft, writeDraft } from './drafts'
+import { holdDraft, removeDraft, writeDraft } from './drafts'
 
 export type SaveStatus = 'guardado' | 'guardando' | 'pendiente' | 'error' | 'conflicto'
 
@@ -162,10 +162,13 @@ export function useAutosave(o: AutosaveOptions) {
     // Reads doc and baseUpdatedAt of the render that starts the session.
     const s = createSession(o, setSnap)
     session.current = s
+    // Other tabs must not offer this editor's draft for recovery (and delete it) while it is open.
+    const release = holdDraft(userId, projectId, draftId)
     // A new session must not show the previous one's status (e.g. a stale 'conflicto').
     // eslint-disable-next-line react/set-state-in-effect
     setSnap(s.snapshot())
     return () => {
+      release()
       s.dispose()
       if (session.current === s) session.current = null
     }
